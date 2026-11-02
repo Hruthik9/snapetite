@@ -1,0 +1,276 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { motion } from "framer-motion";
+import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight } from "lucide-react";
+import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/misc";
+import { CalorieHero, MacroCard, WeekStrip } from "@/components/nutrition/visuals";
+import { QuantitySheet, loggableFromCandidate, type Loggable } from "@/components/food/quantity-sheet";
+import { EntrySheet } from "@/components/food/entry-sheet";
+import { totalsOf, useDaily, useDiary, useInvalidateDiary, useProfile } from "@/lib/client/hooks";
+import { logWater } from "@/lib/client/sync";
+import { api, errorMessage } from "@/lib/client/api";
+import { cacheFoods } from "@/lib/client/offline-db";
+import { cn, fmt, today } from "@/lib/utils";
+import type { DiaryEntry, FoodCandidate } from "@/lib/types";
+import type { Nutrients } from "@/lib/nutrition/nutrients";
+
+interface WeeklyResponse {
+  days: { date: string; entries: number }[];
+  insights: { id: string; tone: string; title: string; body: string }[];
+}
+
+export default function HomePage() {
+  const router = useRouter();
+  const [date, setDate] = useState(today());
+  const profile = useProfile();
+  const daily = useDaily(date);
+  const diary = useDiary(date);
+  const invalidate = useInvalidateDiary();
+  const [item, setItem] = useState<Loggable | null>(null);
+  const [edit, setEdit] = useState<DiaryEntry | null>(null);
+  const weekly = useQuery({ queryKey: ["weekly", date], queryFn: () => api<WeeklyResponse>(`/api/analytics/weekly?end=${date}`) });
+  const streakQ = useQuery({
+    queryKey: ["weekly", "streak"],
+    queryFn: () => api<WeeklyResponse>(`/api/analytics/range?from=${new Date(Date.now() - 59 * 864e5).toLocaleDateString("en-CA")}&to=${today()}`),
+    staleTime: 60_000,
+  });
+  const recent = useQuery({
+    queryKey: ["recent-foods"],
+    queryFn: async () => {
+      const r = await api<{ personal: FoodCandidate[] }>("/api/foods/search?q=&external=0");
+      cacheFoods(r.personal).catch(() => {});
+      return r.personal.slice(0, 10);
+    },
+  });
+
+  useEffect(() => {
+    if (profile.data && !profile.data.profile?.onboarded_at) router.replace("/onboarding");
+  }, [profile.data, router]);
+
+  const totals = totalsOf(diary.entries);
+  const goals = daily.data?.goals ?? null;
+  const consumed = totals.energy_kcal ?? 0;
+  const waterMl = (daily.data?.waterMl ?? 0) + diary.pendingWaterMl;
+  const waterGoal = daily.data?.waterGoalMl ?? 2500;
+  const logged = useMemo(() => {
+    const s = new Set((weekly.data?.days ?? []).filter((d) => d.entries > 0).map((d) => d.date));
+    if (diary.entries.length) s.add(date);
+    return s;
+  }, [weekly.data, diary.entries.length, date]);
+  const streak = useMemo(() => {
+    const days = new Map((streakQ.data?.days ?? []).map((d) => [d.date, d.entries]));
+    let n = 0;
+    const d = new Date();
+    if (!days.get(today())) d.setDate(d.getDate() - 1); // today not logged yet doesn't break the streak
+    for (;;) {
+      if (!days.get(d.toLocaleDateString("en-CA"))) break;
+      n++;
+      d.setDate(d.getDate() - 1);
+    }
+    return n;
+  }, [streakQ.data]);
+  const entries = [...diary.entries].sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
+
+  async function addWater(ml: number) {
+    try {
+      const r = await logWater(date, ml);
+      if (r.queued) toast("Water saved offline");
+      invalidate(date);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
+  async function removeWater() {
+    try {
+      await api(`/api/water?date=${date}`, { method: "DELETE" });
+      invalidate(date);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
+
+  return (
+    <div className="pt-safe">
+      <header className="flex items-center justify-between px-5 pb-3 pt-4">
+        <div className="flex items-center gap-2">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-fg text-bg"><ScanLine className="h-5 w-5" /></span>
+          <span className="text-[22px] font-bold tracking-tight">Snapetite</span>
+        </div>
+        <div className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 shadow-card" aria-label={`${streak} day streak`}>
+          <Flame className={cn("h-4 w-4", streak > 0 ? "fill-carbs text-carbs" : "text-fg-subtle")} />
+          <span className="num text-sm font-bold">{streak}</span>
+        </div>
+      </header>
+
+      <div className="space-y-4 px-5">
+        <WeekStrip selected={date} onSelect={setDate} logged={logged} />
+
+        {daily.isLoading && diary.isLoading ? (
+          <Skeleton className="h-40 w-full rounded-[28px]" />
+        ) : (
+          <CalorieHero consumed={consumed} target={goals?.calorieTargetKcal ?? null} burned={daily.data?.activity.caloriesBurnedKcal} />
+        )}
+
+        <div className="grid grid-cols-3 gap-3">
+          <MacroCard kind="protein" value={totals.protein_g} target={goals?.proteinG ?? null} />
+          <MacroCard kind="carbs" value={totals.carbs_g} target={goals?.carbsG ?? null} />
+          <MacroCard kind="fat" value={totals.fat_g} target={goals?.fatG ?? null} />
+        </div>
+
+        {!goals && !daily.isLoading && (
+          <Link href="/goals" className="tap flex items-center justify-between rounded-[22px] bg-fg p-4 text-bg">
+            <span className="text-sm font-semibold">Set your daily goals to see what&apos;s left</span>
+            <ArrowDownRight className="h-5 w-5 -rotate-90" />
+          </Link>
+        )}
+
+        <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5">
+          {[
+            { l: "Fiber", v: totals.fiber_g, u: "g", t: goals?.fiberG },
+            { l: "Sugar", v: totals.sugars_g, u: "g", t: null },
+            { l: "Sodium", v: totals.sodium_mg, u: "mg", t: goals?.sodiumMg },
+          ].map((x) => (
+            <div key={x.l} className="w-32 shrink-0 rounded-[20px] border border-border/70 bg-card p-3.5 shadow-card">
+              <p className="num text-lg font-bold">{fmt(x.v)}<span className="text-xs font-semibold text-fg-muted">{x.u}</span></p>
+              <p className="text-[12px] text-fg-muted">{x.l}{x.t ? ` · of ${fmt(x.t)}` : ""}</p>
+            </div>
+          ))}
+          <div id="water" className="flex w-56 shrink-0 scroll-mt-20 items-center gap-3 rounded-[20px] border border-border/70 bg-card p-3.5 shadow-card">
+            <Droplets className="h-6 w-6 shrink-0 text-water" />
+            <div className="min-w-0 flex-1">
+              <p className="num text-lg font-bold leading-tight">{fmt(waterMl)}<span className="text-xs font-semibold text-fg-muted"> / {fmt(waterGoal)} ml</span></p>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><motion.div className="h-full rounded-full bg-water" animate={{ width: `${Math.min(waterMl / waterGoal, 1) * 100}%` }} /></div>
+            </div>
+            <div className="flex flex-col gap-1">
+              <button aria-label="Add 250 ml water" onClick={() => addWater(250)} className="tap grid h-7 w-7 place-items-center rounded-full bg-fg text-bg"><Plus className="h-4 w-4" /></button>
+              <button aria-label="Remove last water" onClick={removeWater} disabled={waterMl <= 0} className="tap grid h-7 w-7 place-items-center rounded-full bg-muted disabled:opacity-40"><Minus className="h-4 w-4" /></button>
+            </div>
+          </div>
+        </div>
+
+        <section>
+          <h2 className="mb-3 mt-2 text-lg font-bold tracking-tight">Recently eaten</h2>
+          {diary.isLoading ? (
+            <Skeleton className="h-24 w-full rounded-[22px]" />
+          ) : entries.length === 0 ? (
+            <div className="rounded-[22px] border border-border/70 bg-card p-6 text-center shadow-card">
+              <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-muted"><UtensilsCrossed className="h-5 w-5 text-fg-muted" /></div>
+              <p className="font-semibold">You haven&apos;t logged any food</p>
+              <p className="mx-auto mt-1 max-w-[240px] text-sm text-fg-muted">Start tracking by snapping a quick photo of your meal — tap the + button.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {entries.map((e) => <EntryCard key={e.id} e={e} onClick={() => setEdit(e)} />)}
+            </div>
+          )}
+        </section>
+
+        {daily.data?.coach && (
+          <section className="rounded-[22px] bg-fg p-5 text-bg">
+            <p className="flex items-center gap-2 text-sm font-semibold opacity-80"><Sparkles className="h-4 w-4" /> Macro coach</p>
+            <p className="mt-1.5 text-[15px] font-medium leading-snug">{daily.data.coach.message}</p>
+            {daily.data.coach.suggestions.length > 0 && (
+              <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5">
+                {daily.data.coach.suggestions.map((s) => (
+                  <button
+                    key={s.productId}
+                    onClick={async () => {
+                      const food = recent.data?.find((r) => r.productId === s.productId) ?? (await api<{ product: FoodCandidate }>(`/api/foods/${s.productId}`)).product;
+                      setItem(loggableFromCandidate(food));
+                    }}
+                    className="tap w-44 shrink-0 rounded-2xl bg-bg/10 p-3 text-left"
+                  >
+                    <p className="truncate text-sm font-semibold">{s.name}</p>
+                    <p className="num text-xs opacity-70">{fmt(s.kcal)} kcal · {fmt(s.protein, 1)}g protein</p>
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="mt-3 text-[11px] opacity-60">From your own foods. General guidance, not medical advice.</p>
+          </section>
+        )}
+
+        {recent.data && recent.data.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-bold tracking-tight">Your frequent foods</h2>
+            <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
+              {recent.data.map((c) => (
+                <button key={c.key} onClick={() => setItem(loggableFromCandidate(c))} className="tap w-36 shrink-0 overflow-hidden rounded-[22px] border border-border/70 bg-card text-left shadow-card">
+                  <div className="relative h-20 bg-muted">
+                    {c.imageUrl ? <Image src={c.imageUrl} alt="" fill sizes="144px" className="object-cover" unoptimized /> : <span className="grid h-full place-items-center text-2xl font-bold text-fg-subtle">{c.name.slice(0, 1)}</span>}
+                    <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-fg text-bg"><Plus className="h-4 w-4" /></span>
+                  </div>
+                  <div className="p-3">
+                    <p className="line-clamp-2 text-sm font-semibold leading-snug">{c.name}</p>
+                    <p className="num mt-1 flex items-center gap-1 text-xs font-semibold"><Flame className="h-3.5 w-3.5" />{fmt(c.basis.nutrients.energy_kcal)} kcal</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {weekly.data?.insights && weekly.data.insights.length > 0 && (
+          <section className="rounded-[22px] border border-border/70 bg-card p-5 shadow-card">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="flex items-center gap-2 font-semibold"><Lightbulb className="h-4 w-4 text-carbs" /> This week</p>
+              <Link href="/progress" className="text-sm font-semibold underline underline-offset-4">Trends</Link>
+            </div>
+            <div className="space-y-3">
+              {weekly.data.insights.slice(0, 3).map((i) => (
+                <div key={i.id}><p className="text-sm font-semibold">{i.title}</p><p className="text-sm text-fg-muted">{i.body}</p></div>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+      <QuantitySheet open={Boolean(item)} onOpenChange={(o) => !o && setItem(null)} item={item} date={date} />
+      <EntrySheet entry={edit} onClose={() => setEdit(null)} />
+    </div>
+  );
+}
+
+function MacroChip({ icon: Icon, v, color }: { icon: typeof Drumstick; v: number | null; color: string }) {
+  return (
+    <span className="num inline-flex items-center gap-1 text-xs font-medium text-fg-muted">
+      <Icon className="h-3.5 w-3.5" style={{ color }} />
+      {fmt(v)}g
+    </span>
+  );
+}
+
+function EntryCard({ e, onClick }: { e: DiaryEntry; onClick: () => void }) {
+  const n: Nutrients = e.nutrients;
+  const time = new Date(e.loggedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return (
+    <button onClick={onClick} className="tap flex w-full items-stretch gap-3 overflow-hidden rounded-[22px] border border-border/70 bg-card p-2 text-left shadow-card">
+      <div className="relative h-[84px] w-[84px] shrink-0 overflow-hidden rounded-2xl bg-muted">
+        {e.imageUrl ? (
+          <Image src={e.imageUrl} alt="" fill sizes="84px" className="object-cover" unoptimized />
+        ) : (
+          <span className="grid h-full place-items-center text-2xl font-bold text-fg-subtle">{e.displayName.slice(0, 1).toUpperCase()}</span>
+        )}
+      </div>
+      <div className="min-w-0 flex-1 py-1 pr-2">
+        <div className="flex items-start justify-between gap-2">
+          <p className="truncate font-semibold">
+            {e.displayName}
+            {e.pending && <CloudUpload className="ml-1.5 inline h-3.5 w-3.5 text-warn" aria-label="pending sync" />}
+          </p>
+          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-fg-muted">{time}</span>
+        </div>
+        <p className="num mt-1 flex items-center gap-1 text-[15px] font-bold"><Flame className="h-4 w-4" />{fmt(n.energy_kcal)} kcal</p>
+        <div className="mt-1.5 flex gap-3">
+          <MacroChip icon={Drumstick} v={n.protein_g} color="var(--protein)" />
+          <MacroChip icon={Wheat} v={n.carbs_g} color="var(--carbs)" />
+          <MacroChip icon={Droplet} v={n.fat_g} color="var(--fat)" />
+        </div>
+      </div>
+    </button>
+  );
+}

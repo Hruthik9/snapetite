@@ -1,0 +1,33 @@
+import { LIMITS, dbError, parseJson, route } from "@/server/http";
+import { profileInput } from "@/lib/validation";
+
+export const GET = route(
+  async ({ supabase, user }) => {
+    const [p, prefs, goal] = await Promise.all([
+      supabase.from("user_profiles").select("*").eq("id", user.id).maybeSingle(),
+      supabase.from("user_preferences").select("*").maybeSingle(),
+      supabase.from("nutrition_goals").select("*").order("effective_from", { ascending: false }).limit(1).maybeSingle(),
+    ]);
+    if (p.error) dbError(p.error);
+    return { email: user.email, emailVerified: Boolean(user.email_confirmed_at), profile: p.data, preferences: prefs.data, goals: goal.data };
+  },
+  { limits: [LIMITS.read] },
+);
+
+export const PATCH = route(
+  async ({ req, supabase, user }) => {
+    const b = await parseJson(req, profileInput);
+    const row: Record<string, unknown> = {};
+    const map: [keyof typeof b, string][] = [
+      ["displayName", "display_name"], ["birthDate", "birth_date"], ["sex", "sex"], ["heightCm", "height_cm"],
+      ["weightKg", "weight_kg"], ["activityLevel", "activity_level"], ["goalType", "goal_type"],
+      ["targetWeightKg", "target_weight_kg"], ["weeklyRateKg", "weekly_rate_kg"], ["timezone", "timezone"],
+    ];
+    for (const [k, col] of map) if (b[k] !== undefined) row[col] = b[k];
+    if (b.completeOnboarding) row.onboarded_at = new Date().toISOString();
+    const { error } = await supabase.from("user_profiles").upsert({ id: user.id, ...row });
+    if (error) dbError(error);
+    return { ok: true };
+  },
+  { limits: [LIMITS.write] },
+);

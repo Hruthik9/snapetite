@@ -1,0 +1,242 @@
+import { test, expect, type Page, type Route } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+
+mkdirSync("e2e/screenshots", { recursive: true });
+test.use({ serviceWorkers: "block" });
+
+const n = (p: Record<string, number | null> = {}) => ({
+  energy_kcal: null, protein_g: null, carbs_g: null, fat_g: null, sat_fat_g: null, trans_fat_g: null, cholesterol_mg: null,
+  sodium_mg: null, fiber_g: null, sugars_g: null, added_sugars_g: null, vitamin_d_mcg: null, calcium_mg: null, iron_mg: null,
+  potassium_mg: null, alcohol_g: null, ...p,
+});
+const today = new Date().toLocaleDateString("en-CA");
+const yogurt = {
+  key: "p:prod-1", origin: "personal", productId: "11111111-1111-4111-8111-111111111111", version: 2, sourceCode: "user_verified",
+  name: "Greek Protein Yogurt", brand: "Acme", imageUrl: null, barcode: "012345678905", verification: "verified", completeness: 0.9,
+  basis: { servingSize: 170, servingUnit: "g", servingLabel: "1 container (170 g)", servingSizeG: 170, servingsPerContainer: 1, portions: [], nutrients: n({ energy_kcal: 130, protein_g: 17, carbs_g: 9, fat_g: 3, sodium_mg: 65 }) },
+  isSaved: true, isFavorite: true, useCount: 12,
+};
+const entries = [
+  { id: "e1", clientId: "c1", logDate: today, mealType: "breakfast", loggedAt: new Date().toISOString(), productId: yogurt.productId, recipeId: null, mealId: null, displayName: "Greek Protein Yogurt", brand: "Acme", quantity: 170, unit: "g", quantityG: 170, note: null, nutrients: n({ energy_kcal: 130, protein_g: 17, carbs_g: 9, fat_g: 3 }), sourceCode: "user_verified", verification: "verified", nutritionVersion: 2 },
+  { id: "e2", clientId: "c2", logDate: today, mealType: "lunch", loggedAt: new Date().toISOString(), productId: null, recipeId: null, mealId: "m1", displayName: "Chicken rice bowl", brand: null, quantity: 1, unit: "serving", quantityG: 415, note: null, nutrients: n({ energy_kcal: 640, protein_g: 52, carbs_g: 68, fat_g: 16, fiber_g: 4, sodium_mg: 820 }), sourceCode: "ai_estimate", verification: "estimated", nutritionVersion: null },
+];
+const goals = { calorieTargetKcal: 2200, proteinG: 160, carbsG: 220, fatG: 70, fiberG: 31, sugarsG: null, sodiumMg: 2300, method: "calculated", effectiveFrom: today };
+
+async function stubApi(page: Page, opts: { failLog?: () => boolean } = {}) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  await page.route("**/api/**", async (route: Route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    const body = req.postData() ? JSON.parse(req.postData()!) : null;
+    calls.push({ url: url.pathname + url.search, method: req.method(), body });
+    const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+    const p = url.pathname;
+    if (p === "/api/profile") return json({ email: "test@example.com", emailVerified: true, profile: { display_name: "Alex", onboarded_at: "2026-01-01", sex: "male", birth_date: "1998-05-01", height_cm: 178, weight_kg: 80, activity_level: "moderate", goal_type: "lose", weekly_rate_kg: -0.5 }, preferences: { unit_system: "metric", water_goal_ml: 2500 }, goals: { calorie_target_kcal: 2200, protein_g: 160, carbs_g: 220, fat_g: 70 } });
+    if (p === "/api/analytics/daily") return json({ date: today, goals, totals: n(), byMeal: {}, waterMl: 750, waterGoalMl: 2500, activity: { caloriesBurnedKcal: null, steps: null }, remainingKcal: 1430, coach: { remaining: { kcal: 1430, protein: 91, carbs: 143, fat: 51 }, message: "1430 kcal left, and protein is the gap (91 g to go). Higher-protein picks below.", suggestions: [{ productId: yogurt.productId, name: yogurt.name, brand: "Acme", servingLabel: "1 container (170 g)", kcal: 130, protein: 17, carbs: 9, fat: 3 }] } });
+    if (p === "/api/analytics/weekly") return json({ insights: [{ id: "protein_low", tone: "attention", title: "Protein often below target", body: "Average 118 g/day vs a 160 g target." }] });
+    if (p === "/api/analytics/range") return json({ from: today, to: today, days: [{ date: today, entries: 2, mealsLogged: 2, nutrients: n({ energy_kcal: 770, protein_g: 69, carbs_g: 77, fat_g: 19 }), goal: { kcal: 2200, protein: 160, carbs: 220, fat: 70 } }], weights: [], summary: { daysLogged: 1, totalDays: 30, avgCalories: 770, avgProtein: 69, avgCarbs: 77, avgFat: 19, avgFiber: 4, avgSugar: 7, avgSodium: 885, calorieAdherencePct: 0, proteinAdherencePct: 0, avgMealsLogged: 2, macroSplit: { protein: 0.36, carbs: 0.41, fat: 0.23 }, weightChangeKg: null }, insights: [] });
+    if (p === "/api/diary") return json(entries);
+    if (p === "/api/foods/search") return json({ personal: [yogurt], recipes: [], meals: [], external: [], failedSources: [] });
+    if (p === "/api/foods") return json([yogurt]);
+    if (p === `/api/foods/${yogurt.productId}`) return json({ product: yogurt, barcodes: [{ gtin: "00012345678905", raw_value: "012345678905", format: "UPC_A" }], createdAt: today, updatedAt: today });
+    if (p === `/api/foods/${yogurt.productId}/versions`) return json([{ version: 2, changeNote: "new formula", createdAt: new Date().toISOString(), basis: yogurt.basis, sourceCode: "user_verified", verification: "verified" }, { version: 1, changeNote: "Scanned nutrition label", createdAt: new Date().toISOString(), basis: { ...yogurt.basis, nutrients: n({ energy_kcal: 120, protein_g: 15, carbs_g: 9, fat_g: 3 }) }, sourceCode: "user_verified", verification: "verified" }]);
+    if (p === "/api/scan/barcode") {
+      if (body?.code === "012345678905") return json({ gtin: "00012345678905", barcode: body.code, personal: yogurt, candidates: [], conflicts: [], needsLabel: false });
+      return json({ gtin: "00099999999993", barcode: body.code, personal: null, candidates: [], conflicts: [], needsLabel: true, message: "We couldn't find verified nutrition information for this product. Scan the nutrition facts label once to save it." });
+    }
+    if (p === "/api/diary/log") {
+      if (opts.failLog?.()) return route.abort("internetdisconnected");
+      return json({ id: "new", duplicate: false }, 201);
+    }
+    if (p === "/api/sync") {
+      if (opts.failLog?.()) return route.abort("internetdisconnected");
+    }
+    if (p === "/api/sync") return json({ results: (body.ops as { payload: { clientId: string } }[]).map((o) => ({ clientId: o.payload.clientId, ok: true })) });
+    if (p === "/api/water") return json({ ok: true }, 201);
+    if (p === "/api/meals/22222222-2222-4222-8222-222222222222" && req.method() === "GET") return json({
+      id: "22222222-2222-4222-8222-222222222222", name: "Chicken rice bowl", notes: null, isSaved: false, imageUrl: null, totalWeightG: 415,
+      totals: n({ energy_kcal: 640, protein_g: 52, carbs_g: 68, fat_g: 16 }), portionConfidence: "medium", clarifyingQuestion: "Was the chicken cooked with oil or butter?", referenceObject: "plate", lowConfidence: false,
+      scanItems: [{ range: { low: 120, high: 180 }, isInferred: false }, { range: { low: 150, high: 210 }, isInferred: false }, { range: { low: 3, high: 10 }, isInferred: true }],
+      items: [
+        { name: "Grilled chicken", ref: { kind: "usda", fdcId: "171477" }, quantity: 150, unit: "g", grams: 150, confidence: 0.9, verification: "estimated", sourceCode: "usda", nutrients: n({ energy_kcal: 248, protein_g: 46, carbs_g: 0, fat_g: 5.4, sodium_mg: 110, sat_fat_g: 1.5 }), status: "ok" },
+        { name: "White rice", ref: { kind: "usda", fdcId: "168878" }, quantity: 180, unit: "g", grams: 180, confidence: 0.85, verification: "estimated", sourceCode: "usda", nutrients: n({ energy_kcal: 234, protein_g: 4.8, carbs_g: 51, fat_g: 0.5, fiber_g: 0.7 }), status: "ok" },
+        { name: "Olive oil", ref: { kind: "usda", fdcId: "171413" }, quantity: 5, unit: "g", grams: 5, confidence: 0.4, verification: "estimated", sourceCode: "usda", nutrients: n({ energy_kcal: 44, protein_g: 0, carbs_g: 0, fat_g: 5 }), status: "ok" },
+      ],
+    });
+    return json({ error: { code: "not_mocked", message: p } }, 404);
+  });
+  return calls;
+}
+
+async function login(page: Page) {
+  await page.goto("/login?next=/home");
+  await page.getByLabel("Email").fill("test@example.com");
+  await page.getByLabel("Password").fill("correct-horse");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/home");
+  await expect(page.getByText(/Calories (left|eaten|over)/).first()).toBeVisible(); // app settled after sign-in
+}
+
+test("landing, PWA manifest and auth gate", async ({ page, request }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Calorie tracking/ })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/01-landing.png", fullPage: true });
+
+  const manifest = await (await request.get("/manifest.webmanifest")).json();
+  expect(manifest.display).toBe("standalone");
+  expect(manifest.icons.some((i: { purpose?: string }) => i.purpose === "maskable")).toBe(true);
+  expect((await request.get("/sw.js")).status()).toBe(200);
+  expect((await request.get("/apple-touch-icon.png")).status()).toBe(200);
+  const html = await (await request.get("/install")).text();
+  expect(html).toContain('name="apple-mobile-web-app-capable"'); // iOS < 16.4 standalone
+  expect(html).toContain("viewport-fit=cover");
+
+  // unauthenticated → redirected to sign-in with return path
+  await page.goto("/diary");
+  await expect(page).toHaveURL(/\/login\?next=%2Fdiary/);
+});
+
+test("wrong password shows an error", async ({ page }) => {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("test@example.com");
+  await page.getByLabel("Password").fill("nope");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByText("Email or password is incorrect")).toBeVisible();
+});
+
+test("dashboard shows totals vs targets from diary entries", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await expect(page.getByText("Calories left").first()).toBeVisible();
+  await expect(page.getByText("1,430").first()).toBeVisible(); // 2200 - (130 + 640)
+  await expect(page.getByText("Protein left")).toBeVisible();
+  await expect(page.getByText("91g").first()).toBeVisible(); // 160 - 69 protein left
+  await expect(page.getByText("Recently eaten")).toBeVisible();
+  await expect(page.getByText("Chicken rice bowl")).toBeVisible();
+  // floating + opens the add sheet
+  await page.getByRole("button", { name: "Add food" }).click();
+  await expect(page.getByRole("dialog").getByText("Food database")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("Macro coach")).toBeVisible();
+  await expect(page.getByText("Protein often below target")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/02-home.png", fullPage: true });
+});
+
+test("repeat barcode scan → quantity → correct macros → log (TEST 2)", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  await page.goto("/scan/barcode/012345678905?format=UPC_A");
+  // saved product: quantity sheet opens straight away
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Greek Protein Yogurt")).toBeVisible();
+  await dialog.getByLabel("Unit").selectOption("g");
+  await dialog.getByLabel("Amount").fill("85");
+  await expect(dialog.getByText(/^65\s*kcal$/)).toBeVisible(); // 85/170 × 130
+  await expect(dialog.getByText("8.5").first()).toBeVisible(); // protein
+  await page.screenshot({ path: "e2e/screenshots/03-quantity.png" });
+  await dialog.getByRole("button", { name: /^Log 65 kcal/ }).click();
+  await expect(page.getByText(/Logged to/)).toBeVisible();
+  const log = calls.find((c) => c.url === "/api/diary/log" && c.method === "POST");
+  expect(log?.body).toMatchObject({ ref: { kind: "product", productId: yogurt.productId }, quantity: 85, unit: "g" });
+  expect((log?.body as { clientId: string }).clientId).toMatch(/^[0-9a-f-]{36}$/);
+});
+
+test("unknown barcode asks to scan the label once (TEST 1 entry)", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await page.goto("/scan/barcode/0099999999993");
+  await expect(page.getByText("Scan the label once")).toBeVisible();
+  await expect(page.getByRole("link", { name: /Scan nutrition label/ })).toHaveAttribute("href", /mode=label&barcode=0099999999993/);
+  await page.screenshot({ path: "e2e/screenshots/04-needs-label.png" });
+});
+
+test("offline log is kept on-device and synced once when back online (TEST 7)", async ({ page }) => {
+  let offline = true;
+  const calls = await stubApi(page, { failLog: () => offline });
+  await login(page);
+  await page.goto("/search");
+  await page.getByText("Greek Protein Yogurt").first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Log 130 kcal/ }).click();
+  await expect(page.getByText(/Saved offline/)).toBeVisible();
+  await page.goto("/diary");
+  await expect(page.getByText(/1 pending/)).toBeVisible();
+  await expect(page.getByLabel("pending sync")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/05-diary-offline.png", fullPage: true });
+
+  const queuedId = (calls.find((c) => c.url === "/api/diary/log")?.body as { clientId: string }).clientId;
+  const before = calls.length;
+  offline = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.getByText(/Synced 1 offline entry/)).toBeVisible();
+  const syncs = calls.slice(before).filter((c) => c.url === "/api/sync");
+  expect(syncs.length).toBe(1);
+  const ids = syncs.flatMap((s) => (s.body as { ops: { payload: { clientId: string } }[] }).ops.map((o) => o.payload.clientId));
+  expect(ids).toEqual([queuedId]); // same idempotency key, sent once
+  await expect(page.getByText(/pending/)).toHaveCount(0);
+});
+
+test("product detail shows version history (TEST 3 UI)", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await page.goto(`/foods/${yogurt.productId}`);
+  await expect(page.getByText("Verified label").first()).toBeVisible();
+  await page.getByRole("button", { name: /History/ }).click();
+  await expect(page.getByText("Version 1")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Restore/ })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/06-history.png" });
+});
+
+test("scanner opens the camera with mode switcher", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await page.goto("/scan");
+  await expect(page.getByRole("tab", { name: "Barcode" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("video")).toBeVisible();
+  await page.getByRole("tab", { name: "Scan food" }).click();
+  await expect(page.getByRole("button", { name: "Capture photo" })).toBeVisible();
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: "e2e/screenshots/07-scanner.png" });
+});
+
+test("diary, week, month and progress render", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await page.goto("/diary");
+  await expect(page.getByText("Chicken rice bowl")).toBeVisible();
+  await page.getByText("Chicken rice bowl").click();
+  await expect(page.getByRole("button", { name: /Use current values/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.goto("/diary/month");
+  await expect(page.getByText("within 80–110%")).toBeVisible();
+  await page.goto("/progress");
+  await expect(page.getByText("Macro distribution")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/08-progress.png", fullPage: true });
+});
+
+test("meal result screen shows totals, health score and fix/done actions (TEST 4 UI)", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await page.goto("/meals/22222222-2222-4222-8222-222222222222");
+  await expect(page.getByText("Ingredients")).toBeVisible();
+  await expect(page.getByText("526", { exact: true })).toBeVisible(); // 248 + 234 + 44
+  await expect(page.getByText("Health score")).toBeVisible();
+  await page.getByRole("button", { name: "More servings" }).click();
+  await expect(page.getByText("789", { exact: true })).toBeVisible(); // ×1.5
+  await expect(page.getByRole("button", { name: /Fix results/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/09-meal-result.png", fullPage: true });
+});
+
+test("onboarding is one question per screen", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await page.goto("/onboarding");
+  await expect(page.getByRole("heading", { name: "What should we call you?" })).toBeVisible();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Choose your gender" })).toBeVisible();
+  await page.getByRole("button", { name: "Male", exact: true }).click();
+  await page.screenshot({ path: "e2e/screenshots/10-onboarding.png" });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "How active are you?" })).toBeVisible();
+});
