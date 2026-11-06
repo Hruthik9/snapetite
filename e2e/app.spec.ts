@@ -55,6 +55,8 @@ async function stubApi(page: Page, opts: { failLog?: () => boolean } = {}) {
     if (p === "/api/water") return json({ ok: true }, 201);
     if (/^\/api\/diary\/e\d\/again$/.test(p)) return json({ id: "new-again", duplicate: false }, 201);
     if (/^\/api\/diary\/e\d$/.test(p) && req.method() === "DELETE") return json({ ok: true });
+    if (p === "/api/fiber/suggestions") return json([{ productId: yogurt.productId, name: "High Fiber Cereal", brand: null, fiberG: 9, kcal: 120, servingLabel: "1 cup (40 g)" }]);
+    if (p === "/api/goals" && req.method() === "POST") return json({ ok: true });
     if (p === "/api/scan/meal-text") return json({ scanId: "33333333-3333-4333-8333-333333333333", status: "processing" }, 202);
     if (p === "/api/scans/33333333-3333-4333-8333-333333333333") return json({ id: "33333333-3333-4333-8333-333333333333", mode: "meal", status: "completed", result: { mealId: "22222222-2222-4222-8222-222222222222" }, imageUrl: null });
     if (p === "/api/activity/workout" && req.method() === "POST") return json({ id: "w1", caloriesBurnedKcal: Math.round(9.8 * 80 * (body.durationMin / 60)) }, 201);
@@ -453,4 +455,45 @@ test("accuracy scoreboard shows the verdict and per-method error", async ({ page
   await expect(page.getByText("7%", { exact: true })).toBeVisible();
   await expect(page.getByText("Meal 0")).toBeVisible();
   await page.screenshot({ path: "e2e/screenshots/14-accuracy.png", fullPage: true });
+});
+
+test("fiber: home card, fiber page sources, goal presets and ideas", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  // chicken bowl has 4 g fiber; goal is 31 g
+  await expect(page.getByRole("link", { name: /Fiber: 4 of 31 grams/ })).toBeVisible();
+  await expect(page.getByText("4 / 31 g · 27 g to go")).toBeVisible();
+  await page.getByRole("link", { name: /Fiber: 4 of 31 grams/ }).click();
+  await page.waitForURL("**/fiber**");
+  await expect(page.getByText("Fiber to go")).toBeVisible();
+  await expect(page.getByText("4 g eaten · 31 g goal")).toBeVisible();
+  // sources and unknown-fiber warning (yogurt has no fiber value)
+  const sources = page.getByRole("region", { name: "Fiber sources" });
+  await expect(sources.getByText("Chicken rice bowl")).toBeVisible();
+  await expect(page.getByText(/1 item has no fiber data/)).toBeVisible();
+  // goal presets: 30 g, then custom
+  await page.getByRole("button", { name: "30 g", exact: true }).click();
+  await expect.poll(() => calls.find((c) => c.url === "/api/goals" && c.method === "POST")?.body).toMatchObject({ fiberG: 30, calorieTargetKcal: 2200, proteinG: 160 });
+  await page.getByRole("button", { name: "Custom" }).click();
+  await page.getByLabel("Custom fiber goal in grams").fill("42");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect.poll(() => calls.filter((c) => c.url === "/api/goals" && c.method === "POST").at(-1)?.body).toMatchObject({ fiberG: 42 });
+  await page.getByRole("button", { name: "Off" }).click();
+  await expect.poll(() => calls.filter((c) => c.url === "/api/goals" && c.method === "POST").at(-1)?.body).toMatchObject({ fiberG: null });
+  // your foods + ideas
+  await expect(page.getByRole("button", { name: "Log High Fiber Cereal" })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/15-fiber.png", fullPage: true });
+  await page.getByRole("link", { name: /Lentils, cooked/ }).click();
+  await page.waitForURL(/\/search\?q=lentils/);
+  await expect(page.getByPlaceholder("Search foods, brands, recipes")).toHaveValue("lentils boiled");
+});
+
+test("quick add logs fiber", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  await page.goto("/search/quick");
+  await page.getByLabel("Calories (kcal) *").fill("200");
+  await page.getByLabel("Fiber g").fill("7");
+  await page.getByRole("button", { name: "Log", exact: true }).click();
+  await expect.poll(() => (calls.find((c) => c.url === "/api/diary/log")?.body as { quickAdd?: { nutrients: Record<string, number> } } | undefined)?.quickAdd?.nutrients).toMatchObject({ energy_kcal: 200, fiber_g: 7 });
 });

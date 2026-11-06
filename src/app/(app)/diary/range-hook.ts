@@ -6,7 +6,7 @@ import type { Nutrients } from "@/lib/nutrition/nutrients";
 export interface RangeResponse {
   from: string;
   to: string;
-  days: { date: string; entries: number; mealsLogged: number; nutrients: Nutrients; goal: { kcal: number; protein: number; carbs: number; fat: number } | null }[];
+  days: { date: string; entries: number; mealsLogged: number; nutrients: Nutrients; goal: { kcal: number; protein: number; carbs: number; fat: number; fiber?: number | null } | null }[];
   weights: { date: string; weightKg: number }[];
   summary: {
     daysLogged: number; totalDays: number; avgCalories: number | null; avgProtein: number | null; avgCarbs: number | null; avgFat: number | null;

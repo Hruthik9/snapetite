@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { History, AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info, Mic, MicOff, Wand2 } from "lucide-react";
+import { Leaf, History, AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info, Mic, MicOff, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -180,6 +180,12 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
             </div>
           ))}
         </div>
+        {shown.fiber_g !== null && (
+          <p className="num flex items-center gap-1.5 rounded-full bg-card px-3.5 py-2 text-sm shadow-card" aria-label={`Fiber ${fmt(shown.fiber_g, 1)} grams`}>
+            <Leaf className="h-4 w-4 text-fiber" /><span className="font-semibold">{fmt(shown.fiber_g, 1)} g fiber</span>
+            {(shown.sugars_g ?? null) !== null && <span className="ml-auto text-xs text-fg-muted">{fmt(shown.sugars_g, 1)} g sugar</span>}
+          </p>
+        )}
         {score && <HealthScoreBar score={score.score} label={score.reasons[0] ?? score.label} />}
 
         {(d.lowConfidence || d.portionConfidence === "low") && (

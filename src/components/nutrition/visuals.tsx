@@ -1,6 +1,7 @@
 "use client";
 import { motion } from "framer-motion";
-import { BadgeCheck, Database, Sparkles, PencilLine, Flame, Drumstick, Wheat, Droplet, HeartPulse } from "lucide-react";
+import { BadgeCheck, Database, Sparkles, PencilLine, Flame, Drumstick, Wheat, Droplet, HeartPulse, Leaf, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { cn, fmt } from "@/lib/utils";
 import { Badge } from "@/components/ui/misc";
 import { LABEL_KEYS, NUTRIENT_META, type Nutrients } from "@/lib/nutrition/nutrients";
@@ -67,13 +68,38 @@ export function MacroBar({ label, value, target, color, unit = "g" }: { label: s
   );
 }
 
-export function MacroInline({ n, className }: { n: Pick<Nutrients, "protein_g" | "carbs_g" | "fat_g">; className?: string }) {
+export function MacroInline({ n, className }: { n: Pick<Nutrients, "protein_g" | "carbs_g" | "fat_g"> & { fiber_g?: number | null }; className?: string }) {
   return (
-    <span className={cn("num inline-flex gap-2 text-xs text-fg-muted", className)}>
+    <span className={cn("num inline-flex flex-wrap gap-x-2 text-xs text-fg-muted", className)}>
       <span><b className="text-protein">P</b> {fmt(n.protein_g, 1)}</span>
       <span><b className="text-carbs">C</b> {fmt(n.carbs_g, 1)}</span>
       <span><b className="text-fat">F</b> {fmt(n.fat_g, 1)}</span>
+      {typeof n.fiber_g === "number" && n.fiber_g > 0 && <span title="Fiber"><b className="text-fiber">Fib</b> {fmt(n.fiber_g, 1)}</span>}
     </span>
+  );
+}
+
+/** Fiber progress card (Home). Taps through to the Fiber page. */
+export function FiberCard({ eaten, goal, href = "/fiber" }: { eaten: number | null; goal: number | null; href?: string }) {
+  const e = Math.max(0, eaten ?? 0);
+  const pct = goal ? Math.min(e / goal, 1) : 0;
+  const reached = goal !== null && e >= goal;
+  return (
+    <Link href={href} className="tap flex items-center gap-4 rounded-[22px] border border-border/70 bg-card p-4 shadow-card" aria-label={`Fiber: ${fmt(e)} of ${goal ? fmt(goal) : "no"} grams`}>
+      <Ring pct={pct} size={56} stroke={6} color="var(--fiber)">
+        <Leaf className="h-5 w-5 text-fiber" />
+      </Ring>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold">Fiber</p>
+        <p className="num text-xs text-fg-muted">
+          {goal === null ? `${fmt(e)} g today · set a goal` : reached ? `${fmt(e)} / ${fmt(goal)} g · goal reached` : `${fmt(e)} / ${fmt(goal)} g · ${fmt(goal - e)} g to go`}
+        </p>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div className="h-full rounded-full bg-fiber transition-[width] duration-500" style={{ width: `${pct * 100}%` }} />
+        </div>
+      </div>
+      <ChevronRight className="h-5 w-5 shrink-0 text-fg-subtle" />
+    </Link>
   );
 }
 

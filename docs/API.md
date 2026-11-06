@@ -99,3 +99,11 @@ A `FoodRef` is one of `{kind:"product",productId}`, `{kind:"usda",fdcId}`, `{kin
 | PATCH | `/api/preferences` | `{ portionTestMode, plateDiameterCm, bowlDiameterCm }` | |
 
 `GET /api/meals/:id` now also returns `container` (plate/bowl box), per-item `box`/`category` in `scanItems`, and `usual`.
+
+## Added in v1.4 (fiber)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/api/fiber/suggestions` | your foods with ≥ 2 g fiber per serving, highest first (max 8) |
+
+`/api/analytics/range` day goals now include `fiber`. Fiber goals are set through `POST /api/goals` (`fiberG`, `null` = off).

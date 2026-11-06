@@ -111,7 +111,7 @@ export async function range(supabase: SupabaseClient, from: string, to: string) 
   }
   const goalFor = (d: string) => {
     const g = (goals.data ?? []).find((x) => (x.effective_from as string) <= d);
-    return g ? { kcal: g.calorie_target_kcal as number, protein: g.protein_g as number, carbs: g.carbs_g as number, fat: g.fat_g as number } : null;
+    return g ? { kcal: g.calorie_target_kcal as number, protein: g.protein_g as number, carbs: g.carbs_g as number, fat: g.fat_g as number, fiber: (g.fiber_g as number | null) ?? null } : null;
   };
   const logged = days.filter((d) => d.entries > 0);
   const avg = (k: keyof Nutrients) => {

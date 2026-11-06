@@ -31,6 +31,8 @@ function Search() {
       <PageHeader title={meal ? `Add to ${MEAL_LABELS[meal]}` : "Search"} back="/diary" />
       <div className="px-5">
         <FoodSearch
+          key={sp.get("q") ?? ""}
+          initialQuery={sp.get("q") ?? ""}
           onPick={(c) => setItem(loggableFromCandidate(c))}
           onPickRecipe={pickRecipe}
           onPickMeal={(m) => setItem({ name: m.name, basis: { servingSize: 1, servingUnit: "serving", servingLabel: "whole meal", nutrients: { ...emptyNutrients(), energy_kcal: m.energyKcal, protein_g: m.proteinG, carbs_g: m.carbsG, fat_g: m.fatG } }, ref: { kind: "meal", mealId: m.id }, sourceCode: "ai_estimate", verification: "estimated" })} scanHref={`/scan${ctx ? `?${ctx}` : ""}`} />

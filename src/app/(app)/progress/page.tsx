@@ -173,7 +173,7 @@ export default function Progress() {
               <Card>
                 <CardHeader><CardTitle>Daily averages</CardTitle></CardHeader>
                 <CardContent className="grid grid-cols-3 gap-2 pt-2">
-                  <StatTile label="Fiber" value={fmt(s.avgFiber)} unit="g" />
+                  <Link href="/fiber" aria-label="Open fiber tracker" className="tap block"><StatTile label="Fiber ›" value={fmt(s.avgFiber)} unit="g" /></Link>
                   <StatTile label="Sugar" value={fmt(s.avgSugar)} unit="g" />
                   <StatTile label="Sodium" value={fmt(s.avgSodium)} unit="mg" />
                 </CardContent>

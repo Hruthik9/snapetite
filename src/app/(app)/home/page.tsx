@@ -5,10 +5,10 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight, Dumbbell, MessageSquareText } from "lucide-react";
+import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight, Dumbbell, MessageSquareText, Leaf } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/misc";
-import { CalorieHero, MacroCard, WeekStrip } from "@/components/nutrition/visuals";
+import { CalorieHero, FiberCard, MacroCard, WeekStrip } from "@/components/nutrition/visuals";
 import { QuantitySheet, loggableFromCandidate, mealForNow, type Loggable } from "@/components/food/quantity-sheet";
 import { EntrySheet } from "@/components/food/entry-sheet";
 import { SwipeRow } from "@/components/food/swipe-row";
@@ -168,6 +168,8 @@ export default function HomePage() {
           <MacroCard kind="fat" value={totals.fat_g} target={goals?.fatG ?? null} />
         </div>
 
+        <FiberCard eaten={totals.fiber_g} goal={goals?.fiberG ?? null} href={`/fiber?date=${date}`} />
+
         {!goals && !daily.isLoading && (
           <Link href="/goals" className="tap flex items-center justify-between rounded-[22px] bg-fg p-4 text-bg">
             <span className="text-sm font-semibold">Set your daily goals to see what&apos;s left</span>
@@ -177,7 +179,6 @@ export default function HomePage() {
 
         <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5">
           {[
-            { l: "Fiber", v: totals.fiber_g, u: "g", t: goals?.fiberG },
             { l: "Sugar", v: totals.sugars_g, u: "g", t: null },
             { l: "Sodium", v: totals.sodium_mg, u: "mg", t: goals?.sodiumMg },
           ].map((x) => (
@@ -344,6 +345,7 @@ function EntryCard({ e, onClick }: { e: DiaryEntry; onClick: () => void }) {
           <MacroChip icon={Drumstick} v={n.protein_g} color="var(--protein)" />
           <MacroChip icon={Wheat} v={n.carbs_g} color="var(--carbs)" />
           <MacroChip icon={Droplet} v={n.fat_g} color="var(--fat)" />
+          {(n.fiber_g ?? 0) >= 1 && <MacroChip icon={Leaf} v={n.fiber_g} color="var(--fiber)" />}
         </div>
       </div>
     </button>

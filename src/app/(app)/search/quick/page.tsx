@@ -18,7 +18,7 @@ export default function QuickAdd() {
   const router = useRouter();
   const invalidate = useInvalidateDiary();
   const [name, setName] = useState("Quick add");
-  const [v, setV] = useState({ energy_kcal: "", protein_g: "", carbs_g: "", fat_g: "" });
+  const [v, setV] = useState({ energy_kcal: "", protein_g: "", carbs_g: "", fat_g: "", fiber_g: "" });
   const [meal, setMeal] = useState<MealType>(mealForNow());
   const [date, setDate] = useState(today());
   const [busy, setBusy] = useState(false);
@@ -28,7 +28,7 @@ export default function QuickAdd() {
     if (kcal === null || !(kcal >= 0)) return toast.error("Enter calories");
     setBusy(true);
     try {
-      const nutrients = { energy_kcal: kcal, protein_g: num(v.protein_g), carbs_g: num(v.carbs_g), fat_g: num(v.fat_g) };
+      const nutrients = { energy_kcal: kcal, protein_g: num(v.protein_g), carbs_g: num(v.carbs_g), fat_g: num(v.fat_g), fiber_g: num(v.fiber_g) };
       const r = await logEntry({ date, mealType: meal, quickAdd: { name, nutrients }, quantity: 1, unit: "serving" }, null, name);
       toast.success(r.queued ? "Saved offline" : "Logged");
       invalidate(date);
@@ -46,10 +46,11 @@ export default function QuickAdd() {
         <Card><CardContent className="space-y-4">
           <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
           <Field label="Calories (kcal) *"><Input inputMode="decimal" className="num text-lg" value={v.energy_kcal} onChange={(e) => setV({ ...v, energy_kcal: e.target.value })} /></Field>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="Protein g"><Input inputMode="decimal" className="num" value={v.protein_g} onChange={(e) => setV({ ...v, protein_g: e.target.value })} /></Field>
             <Field label="Carbs g"><Input inputMode="decimal" className="num" value={v.carbs_g} onChange={(e) => setV({ ...v, carbs_g: e.target.value })} /></Field>
             <Field label="Fat g"><Input inputMode="decimal" className="num" value={v.fat_g} onChange={(e) => setV({ ...v, fat_g: e.target.value })} /></Field>
+            <Field label="Fiber g"><Input inputMode="decimal" className="num" value={v.fiber_g} onChange={(e) => setV({ ...v, fiber_g: e.target.value })} /></Field>
           </div>
           <div className="grid grid-cols-4 gap-2">
             {MEAL_TYPES.map((m) => <button key={m} onClick={() => setMeal(m)} className={cn("rounded-2xl border py-2 text-sm font-semibold", meal === m ? "border-fg bg-fg text-bg" : "border-border text-fg-muted")}>{MEAL_LABELS[m]}</button>)}
