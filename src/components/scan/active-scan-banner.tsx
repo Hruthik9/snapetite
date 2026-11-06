@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -54,6 +54,31 @@ export function getActiveScan(): StoredScan | null {
   }
 }
 
+function subscribeActiveScan(callback: () => void) {
+  window.addEventListener("snapetite_active_scan_updated", callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    window.removeEventListener("snapetite_active_scan_updated", callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+let cachedRaw: string | null = null;
+let cachedParsed: StoredScan | null = null;
+
+function getActiveScanSnapshot(): StoredScan | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === cachedRaw) return cachedParsed;
+    cachedRaw = raw;
+    cachedParsed = getActiveScan();
+    return cachedParsed;
+  } catch {
+    return null;
+  }
+}
+
 interface ScanData {
   id: string;
   mode: string;
@@ -63,18 +88,7 @@ interface ScanData {
 }
 
 export function ActiveScanBanner({ className }: { className?: string }) {
-  const [active, setActive] = useState<StoredScan | null>(null);
-
-  useEffect(() => {
-    setActive(getActiveScan());
-    const onUpdate = () => setActive(getActiveScan());
-    window.addEventListener("snapetite_active_scan_updated", onUpdate);
-    window.addEventListener("storage", onUpdate);
-    return () => {
-      window.removeEventListener("snapetite_active_scan_updated", onUpdate);
-      window.removeEventListener("storage", onUpdate);
-    };
-  }, []);
+  const active = useSyncExternalStore(subscribeActiveScan, getActiveScanSnapshot, () => null);
 
   const scanQuery = useQuery({
     queryKey: ["active-scan-job", active?.id],
@@ -147,3 +161,4 @@ export function ActiveScanBanner({ className }: { className?: string }) {
     </AnimatePresence>
   );
 }
+
