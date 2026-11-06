@@ -5,6 +5,8 @@ import { sumNutrients } from "@/lib/nutrition/engine";
 import { nutrientsFromRow } from "@/lib/nutrition/nutrients";
 import { mealUpdateInput } from "@/lib/validation";
 import { signedUrls } from "@/server/images";
+import { rememberPortions, usualPortions } from "@/server/services/portions";
+import { sanitizeBox } from "@/server/ai/schemas";
 import type { FoodRef } from "@/lib/types";
 
 const id = (p: { id: string }) => z.string().uuid().parse(p.id);
@@ -34,14 +36,23 @@ export const GET = route<{ id: string }>(
           sourceCode: i.source_code, nutrients: nutrientsFromRow(i), status: ref ? "ok" : "unmatched",
         };
       });
-    const scan = scanRow as { result?: { recognition?: { portion_confidence?: string; clarifying_question?: string | null; reference_object?: string | null; notes?: string | null }; lowConfidence?: boolean; items?: { range?: unknown; isInferred?: boolean }[] } } | null;
+    const scan = scanRow as {
+      result?: {
+        recognition?: { portion_confidence?: string; clarifying_question?: string | null; reference_object?: string | null; notes?: string | null; container?: { type: string; box_2d: number[] | null } | null };
+        lowConfidence?: boolean;
+        items?: { name?: string; range?: unknown; isInferred?: boolean; category?: string; box?: number[] | null }[];
+      };
+    } | null;
     const rec = scan?.result?.recognition;
+    const usual = await usualPortions(supabase, items.map((i) => i.name as string));
     return {
+      container: rec?.container ? { type: rec.container.type, box: sanitizeBox(rec.container.box_2d) } : null,
+      usual,
       portionConfidence: rec?.portion_confidence ?? null,
       clarifyingQuestion: rec?.clarifying_question ?? null,
       referenceObject: rec?.reference_object ?? null,
       lowConfidence: scan?.result?.lowConfidence ?? false,
-      scanItems: scan?.result?.items?.map((i) => ({ range: i.range ?? null, isInferred: i.isInferred ?? false })) ?? [],
+      scanItems: scan?.result?.items?.map((i) => ({ name: i.name ?? null, range: i.range ?? null, isInferred: i.isInferred ?? false, category: i.category ?? null, box: sanitizeBox(i.box) })) ?? [],
       id: data.id, name: data.name, notes: data.notes, isSaved: data.is_saved,
       imageUrl: img?.storage_path ? urls.get(img.storage_path) ?? null : null,
       totals: nutrientsFromRow(data), totalWeightG: data.total_weight_g, items,
@@ -65,6 +76,7 @@ export const PATCH = route<{ id: string }>(
       });
     }
     await persistMeal(supabase, { mealId, name: input.name, items, isSaved: input.save ?? (existing.is_saved as boolean), notes: input.notes });
+    if (input.remember) await rememberPortions(supabase, items.map((i) => ({ name: i.name, grams: i.grams })));
     return { id: mealId, items, totals: sumNutrients(items.map((i) => i.nutrients)) };
   },
   { limits: [LIMITS.write] },

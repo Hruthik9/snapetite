@@ -62,6 +62,7 @@ async function stubApi(page: Page, opts: { failLog?: () => boolean } = {}) {
     if (p === "/api/meals/22222222-2222-4222-8222-222222222222/refine") return json({ name: "Chicken rice bowl", clarifyingQuestion: null, items: [
       { name: "Grilled chicken", ref: { kind: "usda", fdcId: "171477" }, quantity: 150, unit: "g", grams: 150, confidence: 0.9, nutrients: n({ energy_kcal: 248, protein_g: 46, carbs_g: 0, fat_g: 5.4 }), status: "ok" },
     ] });
+    if (p === "/api/meals/22222222-2222-4222-8222-222222222222" && req.method() === "PATCH") return json({ id: "22222222-2222-4222-8222-222222222222", items: [], totals: {} });
     if (p === "/api/meals/22222222-2222-4222-8222-222222222222" && req.method() === "GET") return json({
       id: "22222222-2222-4222-8222-222222222222", name: "Chicken rice bowl", notes: null, isSaved: false, imageUrl: null, totalWeightG: 415,
       totals: n({ energy_kcal: 640, protein_g: 52, carbs_g: 68, fat_g: 16 }), portionConfidence: "medium", clarifyingQuestion: "Was the chicken cooked with oil or butter?", referenceObject: "plate", lowConfidence: false,
@@ -333,4 +334,123 @@ test("weekly recap compares this week with last week", async ({ page }) => {
   await expect(recap.getByText(/−300 vs last wk/)).toBeVisible();
   await expect(recap.getByText("7/7").first()).toBeVisible();
   await page.screenshot({ path: "e2e/screenshots/12-weekly-recap.png", fullPage: true });
+});
+
+const MEAL_ID = "22222222-2222-4222-8222-222222222222";
+const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+async function testModeMeal(page: Page) {
+  const calls = await stubApi(page);
+  // profile with test mode on; meal with boxes + plate; portion samples
+  await page.route("**/api/profile", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ email: "t@example.com", emailVerified: true, profile: { onboarded_at: "2026-01-01", weight_kg: 80 }, preferences: { portion_test_mode: true, plate_diameter_cm: 26, bowl_diameter_cm: 15 }, goals: null }) }));
+  await page.route(`**/api/meals/${MEAL_ID}`, async (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    await r.fulfill({ contentType: "application/json", body: JSON.stringify({
+      id: MEAL_ID, name: "Chicken rice bowl", notes: null, isSaved: false, imageUrl: PIXEL, totalWeightG: 335,
+      totals: n({ energy_kcal: 526 }), portionConfidence: "medium", clarifyingQuestion: null, referenceObject: "plate", lowConfidence: false,
+      container: { type: "plate", box: [200, 200, 800, 800] },
+      usual: { "white rice": { grams: 220, samples: 3 } },
+      scanItems: [
+        { name: "Grilled chicken", range: { low: 120, high: 180 }, isInferred: false, category: "protein", box: [300, 300, 500, 500] },
+        { name: "White rice", range: { low: 150, high: 210 }, isInferred: false, category: "grain", box: [500, 500, 700, 700] },
+        { name: "Olive oil", range: { low: 3, high: 10 }, isInferred: true, category: "fat_oil", box: null },
+      ],
+      items: [
+        { name: "Grilled chicken", ref: { kind: "usda", fdcId: "171477" }, quantity: 150, unit: "g", grams: 150, confidence: 0.9, nutrients: n({ energy_kcal: 248, protein_g: 46, carbs_g: 0, fat_g: 5.4 }), status: "ok" },
+        { name: "White rice", ref: { kind: "usda", fdcId: "168878" }, quantity: 180, unit: "g", grams: 180, confidence: 0.85, nutrients: n({ energy_kcal: 234, protein_g: 4.8, carbs_g: 51, fat_g: 0.5 }), status: "ok" },
+        { name: "Olive oil", ref: { kind: "usda", fdcId: "171413" }, quantity: 5, unit: "g", grams: 5, confidence: 0.4, nutrients: n({ energy_kcal: 44, protein_g: 0, carbs_g: 0, fat_g: 5 }), status: "ok" },
+      ],
+    }) });
+  });
+  const samples = [
+    { itemName: "Grilled chicken", category: "protein", aiG: 150, depthG: null, depthMeta: null, actualG: null },
+    { itemName: "White rice", category: "grain", aiG: 180, depthG: null, depthMeta: null, actualG: null },
+    { itemName: "Olive oil", category: "fat_oil", aiG: 5, depthG: null, depthMeta: null, actualG: null },
+    { itemName: "__total__", category: "total", aiG: 335, depthG: null, depthMeta: null, actualG: null },
+  ];
+  await page.route(`**/api/meals/${MEAL_ID}/portions`, async (r) => {
+    const req = r.request();
+    if (req.method() === "PUT") {
+      const b = JSON.parse(req.postData()!);
+      calls.push({ url: `/api/meals/${MEAL_ID}/portions`, method: "PUT", body: b });
+      for (const it of b.items) {
+        const s = samples.find((x) => x.itemName === it.itemName);
+        if (s && b.kind === "depth") Object.assign(s, { depthG: it.depthG, depthMeta: it.meta });
+        if (s && b.kind === "actual") s.actualG = it.actualG;
+      }
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, saved: b.items.length }) });
+    }
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, samples }) });
+  });
+  // deterministic depth: 400×400, plate (240 px ≈ 26 cm) with food raised 2 cm
+  await page.addInitScript(() => {
+    window.__SNAPETITE_DEPTH__ = async () => {
+      const W = 400, H = 400, f = 200 / Math.tan((69 / 2) * (Math.PI / 180));
+      const z = (f * 26) / 240;
+      const data = new Float32Array(W * H).fill(1 / (z + 2));
+      const box = (b: number[], x: number, y: number) => y >= (b[0] / 1000) * H && y < (b[2] / 1000) * H && x >= (b[1] / 1000) * W && x < (b[3] / 1000) * W;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (box([200, 200, 800, 800], x, y)) data[y * W + x] = 1 / z;
+        if (box([300, 300, 500, 500], x, y) || box([500, 500, 700, 700], x, y)) data[y * W + x] = 1 / (z - 2);
+      }
+      return { data, width: W, height: H };
+    };
+  });
+  return { calls, samples };
+}
+
+test("test mode: depth runs in shadow mode and weights are saved (portion check)", async ({ page }) => {
+  const { calls } = await testModeMeal(page);
+  await login(page);
+  await page.goto(`/meals/${MEAL_ID}`);
+  const panel = page.getByRole("region", { name: "Portion check" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByText("Depth estimate ready")).toBeVisible();
+  const depthPut = calls.find((c) => c.method === "PUT" && (c.body as { kind: string }).kind === "depth")!.body as { items: { itemName: string; depthG: number | null; meta: { reason?: string } }[] };
+  const byName = Object.fromEntries(depthPut.items.map((i) => [i.itemName, i]));
+  expect(byName["Grilled chicken"].depthG).toBeGreaterThan(50);
+  expect(byName["White rice"].depthG).toBeGreaterThan(50);
+  expect(byName["Olive oil"]).toMatchObject({ depthG: null, meta: { reason: "hidden_item" } });
+  expect(byName["__total__"].depthG).toBe(byName["Grilled chicken"].depthG! + byName["White rice"].depthG!);
+  // logged nutrition is untouched by depth (shadow mode)
+  await expect(page.getByText("526", { exact: true })).toBeVisible();
+  // enter scale weights
+  await panel.getByLabel("Measured grams of Grilled chicken").fill("142");
+  await panel.getByLabel("Measured grams of White rice").fill("205");
+  await panel.getByLabel("Measured grams of the whole plate").fill("352");
+  await panel.getByRole("button", { name: "Save weights" }).click();
+  await expect(page.getByText("Weights saved to the accuracy test")).toBeVisible();
+  const actualPut = calls.find((c) => c.method === "PUT" && (c.body as { kind: string }).kind === "actual")!.body as { items: { itemName: string; actualG: number }[] };
+  expect(actualPut.items.map((i) => [i.itemName, i.actualG])).toEqual([["Grilled chicken", 142], ["White rice", 205], ["__total__", 352]]);
+  await page.screenshot({ path: "e2e/screenshots/13-portion-check.png", fullPage: true });
+});
+
+test("usual-portion hint sets the remembered grams; Done sends remember", async ({ page }) => {
+  const { calls } = await testModeMeal(page);
+  await login(page);
+  await page.goto(`/meals/${MEAL_ID}`);
+  await page.getByRole("button", { name: "Use your usual 220 grams of White rice" }).click();
+  await expect(page.getByText("220 g", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.waitForURL("**/home");
+  const patch = calls.find((c) => c.method === "PATCH" && c.url === `/api/meals/${MEAL_ID}`)!.body as { remember: boolean; items: { name: string; quantity: number }[] };
+  expect(patch.remember).toBe(true);
+  expect(patch.items.find((i) => i.name === "White rice")!.quantity).toBe(220);
+});
+
+test("accuracy scoreboard shows the verdict and per-method error", async ({ page }) => {
+  await stubApi(page);
+  const samples = Array.from({ length: 9 }, (_, i) => ({ mealId: `m${i}`, mealName: `Meal ${i}`, itemName: "Rice", category: "grain", aiG: 200, depthG: 160, actualG: 150, createdAt: new Date().toISOString() }));
+  await page.route("**/api/portion-accuracy", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, samples, scoreboard: {
+    items: { ai: { n: 9, mape: 1 / 3, bias: 1.333, within20: 0 }, depth: { n: 9, mape: 0.0667, bias: 1.067, within20: 1 }, blend: { n: 9, mape: 0.2, bias: 1.2, within20: 1 }, paired: 9 },
+    totals: { ai: { n: 0, mape: null, bias: null, within20: null }, depth: { n: 0, mape: null, bias: null, within20: null }, paired: 0 },
+    byCategory: [{ category: "grain", ai: { n: 9, mape: 1 / 3, bias: 1.333, within20: 0 }, depth: { n: 9, mape: 0.0667, bias: 1.067, within20: 1 } }],
+    verdict: "depth_better", mealsWeighed: 9, minSamples: 8 } }) }));
+  await login(page);
+  await page.goto("/progress/accuracy");
+  await expect(page.getByText("Depth is more accurate for you")).toBeVisible();
+  await expect(page.getByText("33%", { exact: true })).toBeVisible();
+  await expect(page.getByText("7%", { exact: true })).toBeVisible();
+  await expect(page.getByText("Meal 0")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/14-accuracy.png", fullPage: true });
 });

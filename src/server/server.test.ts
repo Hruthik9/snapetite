@@ -199,12 +199,15 @@ describe("AI structured output contracts", () => {
   it("drops non-positive meal items and clamps ranges", () => {
     const m = sanitizeMeal({
       is_food: true, meal_name: "Bowl", portion_confidence: "medium", reference_object: null, clarifying_question: null, notes: null,
+      container: { type: "bowl", box_2d: [100, 120, 900, -5] },
       items: [
-        { name: "Rice", search_query: "rice cooked", estimated_quantity_g: 180, quantity_range_g: { low: 200, high: 100 }, preparation: null, category: "grain", is_inferred: false, confidence: 1.4 },
-        { name: "Ghost", search_query: "x", estimated_quantity_g: 0, quantity_range_g: { low: 0, high: 0 }, preparation: null, category: "other", is_inferred: false, confidence: 0.2 },
+        { name: "Rice", search_query: "rice cooked", estimated_quantity_g: 180, quantity_range_g: { low: 200, high: 100 }, preparation: null, category: "grain", is_inferred: false, confidence: 1.4, box_2d: [200, 200, 1200, 800] },
+        { name: "Ghost", search_query: "x", estimated_quantity_g: 0, quantity_range_g: { low: 0, high: 0 }, preparation: null, category: "other", is_inferred: false, confidence: 0.2, box_2d: null },
       ],
     });
     expect(m.items).toHaveLength(1);
+    expect(m.items[0].box_2d).toEqual([200, 200, 1000, 800]); // clamped to 0..1000
+    expect(m.container).toEqual({ type: "bowl", box_2d: null }); // degenerate box dropped
     expect(m.items[0].quantity_range_g).toEqual({ low: 180, high: 180 });
     expect(m.items[0].confidence).toBe(1);
   });

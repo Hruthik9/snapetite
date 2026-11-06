@@ -120,6 +120,8 @@ export const mealUpdateInput = z.object({
   items: z.array(itemRefInput).min(1).max(40),
   save: z.boolean().optional(),
   notes: z.string().max(1000).nullish(),
+  /** fold the final grams into "my usual portions" (sent when the meal is logged) */
+  remember: z.boolean().optional(),
 });
 
 export const recipeInput = z.object({
@@ -166,4 +168,7 @@ export const preferencesInput = z.object({
   insightsEnabled: z.boolean().optional(),
   waterGoalMl: z.number().int().min(250).max(10000).optional(),
   addExerciseToBudget: z.boolean().optional(),
+  plateDiameterCm: z.number().min(10).max(45).optional(),
+  bowlDiameterCm: z.number().min(8).max(35).optional(),
+  portionTestMode: z.boolean().optional(),
 });

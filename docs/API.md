@@ -86,3 +86,16 @@ A `FoodRef` is one of `{kind:"product",productId}`, `{kind:"usda",fdcId}`, `{kin
 | POST | `/api/activity/workout` | `{ date, activity, intensity, durationMin, caloriesBurnedKcal? }` | Estimates kcal from latest weight; 422 `needs_weight` if unknown |
 | DELETE | `/api/activity/workout?id=` | | |
 | PATCH | `/api/preferences` | `{ addExerciseToBudget }` | `/api/analytics/daily` then returns `targetKcal` including burned calories |
+
+## Added in v1.3 (portion accuracy)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/api/meals/:id/portions` | | `{ available, samples[] }` — AI / depth / measured grams per item (`__total__` = whole plate) |
+| PUT | `/api/meals/:id/portions` | `{ kind: "depth", items: [{ itemName, depthG, meta }] }` or `{ kind: "actual", items: [{ itemName, actualG }] }` | each kind writes only its own column |
+| GET | `/api/portion-accuracy` | | all samples + scoreboard (`verdict`: need_more / depth_better / ai_better / similar) |
+| DELETE | `/api/portion-accuracy?mealId=` | | remove one meal from the test |
+| PATCH | `/api/meals/:id` | `remember: true` | also folds final grams into "usual portions" |
+| PATCH | `/api/preferences` | `{ portionTestMode, plateDiameterCm, bowlDiameterCm }` | |
+
+`GET /api/meals/:id` now also returns `container` (plate/bowl box), per-item `box`/`category` in `scanItems`, and `usual`.

@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { format, parseISO, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Download, Flag, Scale } from "lucide-react";
+import { ChevronRight, Download, Flag, Scale, Target } from "lucide-react";
 import { PageHeader } from "@/components/app/shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -107,6 +107,14 @@ export default function Progress() {
             </div>
           </div>
         )}
+        <Link href="/progress/accuracy" className="tap flex items-center gap-3 rounded-[24px] border border-border/70 bg-card p-4 shadow-card">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-muted"><Target className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">Portion accuracy</span>
+            <span className="block text-xs text-fg-muted">Weigh meals to test AI vs depth estimates</span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-fg-subtle" />
+        </Link>
         {r.isLoading && <Skeleton className="h-64 w-full rounded-3xl" />}
         {s && (
           <>

@@ -40,6 +40,8 @@ Key patterns:
 - Weight and BMI cards on Progress.
 - **Describe your meal** (`/describe`): type or dictate (Web Speech API) → same AI → USDA → engine pipeline.
 - **Fix with AI**: natural-language corrections on a meal result ("2 eggs not 3, no butter"); items you didn't mention keep their match.
+- **Portion accuracy test** (Settings → Portion accuracy, or Progress → Portion accuracy): with test mode on, photo meals get a *Portion check*. An on-device depth model (Depth Anything V2 Small via transformers.js, self-hosted under `/public/vendor`) estimates grams in **shadow mode** — it never changes what you log — and you enter scale weights. `/progress/accuracy` scores AI vs depth vs their average on the same foods and gives a verdict after 8 compared foods. Maths: `src/lib/nutrition/portion-volume.ts` (plate/bowl diameter → camera distance → height above plate → volume × density), `portion-accuracy.ts` (scoreboard).
+- **My usual portions**: when a meal is logged, each item's grams update a running average; next time a "You usually have 220 g · Use" chip appears.
 - **Exercise** (`/exercise`): MET × weight × time estimate (or your watch's number), with an opt-in "add burned calories to my budget".
 
 ### Screens (all wired to real APIs)

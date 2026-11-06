@@ -84,6 +84,10 @@ export const MealItemRecognitionSchema = z.object({
   category: z.enum(["protein", "grain", "vegetable", "fruit", "dairy", "fat_oil", "sauce", "beverage", "dessert", "other"]),
   is_inferred: z.boolean().describe("true for likely-but-not-visible components such as cooking oil"),
   confidence: z.number().describe("0..1 confidence the item is present and correctly identified"),
+  box_2d: z
+    .array(z.number())
+    .nullable()
+    .describe("tight bounding box of this item in the photo as [ymin, xmin, ymax, xmax] normalized 0-1000; null if not visible or no photo"),
 });
 
 export const MealRecognitionSchema = z.object({
@@ -92,6 +96,13 @@ export const MealRecognitionSchema = z.object({
   items: z.array(MealItemRecognitionSchema),
   portion_confidence: z.enum(["low", "medium", "high"]),
   reference_object: str.describe("plate, fork, hand, can... used for scale, or null"),
+  container: z
+    .object({
+      type: z.enum(["plate", "bowl", "none"]).describe("the main dish the food sits in"),
+      box_2d: z.array(z.number()).nullable().describe("bounding box of the plate/bowl rim as [ymin, xmin, ymax, xmax] normalized 0-1000"),
+    })
+    .nullable()
+    .describe("the plate or bowl holding the food; null when there is no photo"),
   clarifying_question: str.describe("one question to ask the user when an essential detail is unknown"),
   notes: str,
 });
@@ -145,9 +156,18 @@ export function sanitizeLabel(l: LabelExtraction): LabelExtraction {
   };
 }
 
+/** A valid [ymin, xmin, ymax, xmax] box in 0..1000 with positive area, else null. */
+export function sanitizeBox(b: unknown): [number, number, number, number] | null {
+  if (!Array.isArray(b) || b.length !== 4 || !b.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+  const [y0, x0, y1, x1] = b.map((v) => Math.min(1000, Math.max(0, v))) as [number, number, number, number];
+  if (y1 - y0 < 5 || x1 - x0 < 5) return null;
+  return [y0, x0, y1, x1];
+}
+
 export function sanitizeMeal(m: MealRecognition): MealRecognition {
   return {
     ...m,
+    container: m.container ? { type: m.container.type, box_2d: m.container.type === "none" ? null : sanitizeBox(m.container.box_2d) } : null,
     items: m.items
       .filter((i) => i.name.trim() && Number.isFinite(i.estimated_quantity_g) && i.estimated_quantity_g > 0)
       .map((i) => ({
@@ -158,6 +178,7 @@ export function sanitizeMeal(m: MealRecognition): MealRecognition {
           high: Math.max(i.quantity_range_g.high, i.estimated_quantity_g),
         },
         confidence: clamp01(i.confidence),
+        box_2d: sanitizeBox(i.box_2d),
       })),
   };
 }

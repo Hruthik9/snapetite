@@ -11,6 +11,9 @@ export const PATCH = route(
     if (b.insightsEnabled !== undefined) row.insights_enabled = b.insightsEnabled;
     if (b.waterGoalMl !== undefined) row.water_goal_ml = b.waterGoalMl;
     if (b.addExerciseToBudget !== undefined) row.add_exercise_to_budget = b.addExerciseToBudget;
+    if (b.plateDiameterCm !== undefined) row.plate_diameter_cm = b.plateDiameterCm;
+    if (b.bowlDiameterCm !== undefined) row.bowl_diameter_cm = b.bowlDiameterCm;
+    if (b.portionTestMode !== undefined) row.portion_test_mode = b.portionTestMode;
     const { error } = await supabase.from("user_preferences").upsert(row, { onConflict: "user_id" });
     if (error) dbError(error);
     return { ok: true };

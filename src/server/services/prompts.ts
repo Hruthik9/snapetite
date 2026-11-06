@@ -19,6 +19,9 @@ For each item give a generic food-composition search query (USDA style, e.g. "ri
 an estimated edible weight in grams with a plausible low–high range, and the preparation method.
 Include likely hidden components (cooking oil, butter, dressing) as separate items with is_inferred=true and lower confidence.
 Use visible reference objects (plate ~26 cm, fork ~19 cm, hand, cans) for scale and name the one you used.
+For each item give box_2d, a tight bounding box around just that food as [ymin, xmin, ymax, xmax] normalized to 0-1000
+(null for inferred/hidden items). Report the plate or bowl holding the food as container {type, box_2d} with the box
+around its outer rim (type "none" with box_2d null if the food is not on a plate or in a bowl).
 Portion estimates from a single photo are uncertain: set portion_confidence honestly, and when an essential detail
 cannot be determined (e.g. sauce type, hidden fillings, whether a drink is sweetened) ask ONE short clarifying_question.
 Do NOT output calories or nutrient values — nutrition is looked up separately from databases.`;
@@ -31,12 +34,14 @@ stated, use a typical single portion, give a wide quantity range and lower the c
 Include cooking fat only if the description implies it (fried, sautéed, buttered) — mark it is_inferred=true.
 Set portion_confidence to "high" only when amounts were stated. reference_object is null. If something essential is
 ambiguous (e.g. coffee with milk/sugar?), ask ONE short clarifying_question. If the text is not about food, set is_food=false.
+There is no photo: set every box_2d to null and container to null.
 Do NOT output calories or nutrient values — nutrition is looked up separately from databases.`;
 
 export const MEAL_REFINE_SYSTEM = `You revise the component list of a logged meal for a nutrition tracking app, applying the user's correction.
 Return the COMPLETE revised list of items. Keep items the correction doesn't mention exactly as they are (same name and grams).
 Apply changes literally: remove items the user says weren't there, change amounts they correct (convert to grams),
 add items they mention, and rename items they re-identify. Use generic USDA-style search queries for new or renamed items.
+Set every box_2d to null and container to null.
 Do NOT output calories or nutrient values — nutrition is looked up separately from databases.`;
 
 export const RECIPE_SYSTEM = `You extract structured recipes for a nutrition tracking app from images, screenshots or text.

@@ -15,6 +15,13 @@
       "when": 1793895866710,
       "tag": "20261105162426_exercise_logging",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1793990471234,
+      "tag": "20261106184111_portion_accuracy",
+      "breakpoints": true
     }
   ]
 }

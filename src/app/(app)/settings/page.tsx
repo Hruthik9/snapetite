@@ -3,7 +3,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Download, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,6 +74,28 @@ export default function SettingsPage() {
             <label className="flex items-center justify-between"><span className="text-sm font-medium">Show weekly insights</span><Switch checked={prefs.insights_enabled !== false} onCheckedChange={(v) => setPref({ insightsEnabled: v })} /></label>
             <label className="flex items-center justify-between"><span className="text-sm font-medium">Show micronutrients</span><Switch checked={prefs.show_micros !== false} onCheckedChange={(v) => setPref({ showMicros: v })} /></label>
             <Field label="Daily water goal (ml)"><Input inputMode="numeric" defaultValue={String(prefs.water_goal_ml ?? 2500)} onBlur={(e) => Number(e.target.value) >= 250 && setPref({ waterGoalMl: Math.round(Number(e.target.value)) })} /></Field>
+          </CardContent>
+        </Card>
+        <Card id="portions" className="scroll-mt-20">
+          <CardHeader><CardTitle>Portion accuracy</CardTitle></CardHeader>
+          <CardContent className="space-y-4 pt-3">
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                <span className="block text-sm font-medium">Test mode</span>
+                <span className="block text-xs text-fg-muted">Adds a Portion check to photo meals: an on-device depth estimate (shadow mode) and fields for scale weights.</span>
+              </span>
+              <Switch checked={Boolean(prefs.portion_test_mode)} onCheckedChange={(v) => setPref({ portionTestMode: v })} aria-label="Portion test mode" />
+            </label>
+            <div className="grid grid-cols-2 gap-3" key={`${prefs.plate_diameter_cm ?? ""}-${prefs.bowl_diameter_cm ?? ""}`}>
+              <Field label="Dinner plate (cm across)" hint="Usually 25–28">
+                <Input inputMode="decimal" defaultValue={String(prefs.plate_diameter_cm ?? 26)} onBlur={(e) => { const v = Number(e.target.value); if (v >= 10 && v <= 45) setPref({ plateDiameterCm: v }); else toast.error("Enter 10–45 cm"); }} />
+              </Field>
+              <Field label="Bowl (cm across)" hint="Measure the rim">
+                <Input inputMode="decimal" defaultValue={String(prefs.bowl_diameter_cm ?? 15)} onBlur={(e) => { const v = Number(e.target.value); if (v >= 8 && v <= 35) setPref({ bowlDiameterCm: v }); else toast.error("Enter 8–35 cm"); }} />
+              </Field>
+            </div>
+            <p className="text-xs text-fg-muted">The depth estimate uses these sizes to turn the photo into real centimetres. Measure the plate you usually eat from.</p>
+            <Button variant="secondary" className="w-full" asChild><Link href="/progress/accuracy"><Target className="h-4 w-4" /> Open accuracy scoreboard</Link></Button>
           </CardContent>
         </Card>
         <Card>

@@ -386,16 +386,30 @@ async function buildMealResult(
   }));
   const resolved = await resolveItems(supabase, inputs, true);
   const mealId = await persistMeal(supabase, { mealId: at.mealId, name: meal.meal_name, imageId: at.imageId, scanId: at.scanId, items: resolved, isSaved: false });
+  if (at.imageId && !at.mealId) await recordAiSamples(supabase, mealId, meal);
   return {
     meta,
     result: {
       mealId,
       recognition: meal,
-      items: resolved.map((r, i) => ({ ...r, range: meal.items[i].quantity_range_g, isInferred: meal.items[i].is_inferred, category: meal.items[i].category })),
+      items: resolved.map((r, i) => ({ ...r, range: meal.items[i].quantity_range_g, isInferred: meal.items[i].is_inferred, category: meal.items[i].category, box: meal.items[i].box_2d ?? null })),
       totals: sumNutrients(resolved.map((r) => r.nutrients)),
       lowConfidence: meal.portion_confidence === "low" || meal.items.some((i) => i.confidence < 0.5),
     },
   };
+}
+
+/**
+ * Portion accuracy test: remember the AI's *first* gram estimate per item (later edits change
+ * meal_items, not this). Best-effort — a missing table (migration not applied) never breaks a scan.
+ */
+async function recordAiSamples(supabase: SupabaseClient, mealId: string, meal: MealRecognition) {
+  const rows: { meal_id: string; item_name: string; category: string; ai_g: number }[] = meal.items.map((i) => ({ meal_id: mealId, item_name: i.name.trim().slice(0, 200), category: i.category, ai_g: Math.round(i.estimated_quantity_g) }));
+  const seen = new Set<string>();
+  const unique = rows.filter((r) => (seen.has(r.item_name) ? false : (seen.add(r.item_name), true)));
+  unique.push({ meal_id: mealId, item_name: "__total__", category: "total", ai_g: unique.reduce((s, r) => s + r.ai_g, 0) });
+  const { error } = await supabase.from("portion_samples").upsert(unique, { onConflict: "user_id,meal_id,item_name", ignoreDuplicates: true });
+  if (error) log("warn", "portion_samples_insert_failed", { mealId, code: error.code, message: error.message });
 }
 
 /** "Describe your meal" — typed or dictated text instead of a photo. Same pipeline after recognition. */

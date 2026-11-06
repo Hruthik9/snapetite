@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info, Mic, MicOff, Wand2 } from "lucide-react";
+import { History, AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info, Mic, MicOff, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -17,7 +17,10 @@ import { mealForNow } from "@/components/food/quantity-sheet";
 import { api, ApiClientError, errorMessage } from "@/lib/client/api";
 import { logEntry } from "@/lib/client/sync";
 import { useDictation } from "@/lib/client/use-dictation";
-import { useInvalidateDiary } from "@/lib/client/hooks";
+import { useInvalidateDiary, useProfile } from "@/lib/client/hooks";
+import { PortionCheck } from "@/components/food/portion-check";
+import { portionKey, usualHint } from "@/lib/nutrition/portion-accuracy";
+import type { Box, ContainerType } from "@/lib/nutrition/portion-volume";
 import { sumNutrients, scaleNutrients } from "@/lib/nutrition/engine";
 import { healthScore } from "@/lib/nutrition/health";
 import type { Nutrients } from "@/lib/nutrition/nutrients";
@@ -28,7 +31,9 @@ interface MealDetail {
   id: string; name: string; notes: string | null; isSaved: boolean; imageUrl: string | null; totals: Nutrients; totalWeightG: number | null;
   items: Omit<EditableItem, "key">[];
   portionConfidence: string | null; clarifyingQuestion: string | null; referenceObject: string | null; lowConfidence: boolean;
-  scanItems: { range: { low: number; high: number } | null; isInferred: boolean }[];
+  scanItems: { name?: string | null; range: { low: number; high: number } | null; isInferred: boolean; category?: string | null; box?: Box | null }[];
+  container?: { type: ContainerType; box: Box | null } | null;
+  usual?: Record<string, { grams: number; samples: number }>;
 }
 
 function MealLoader({ id }: { id: string }) {
@@ -99,10 +104,13 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
   const unresolved = items.filter((i) => i.status && i.status !== "ok");
   const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-  async function persist(save = saved) {
+  const prefs = useProfile().data?.preferences;
+  const testMode = Boolean(prefs?.portion_test_mode);
+
+  async function persist(save = saved, remember = false) {
     await api(`/api/meals/${id}`, {
       method: "PATCH",
-      json: { name: name.trim() || "Meal", save, items: items.map((i) => ({ name: i.name, ref: i.ref, quantity: i.quantity, unit: i.unit, preparation: i.preparation ?? null, confidence: i.confidence ?? null })) },
+      json: { name: name.trim() || "Meal", save, remember, items: items.map((i) => ({ name: i.name, ref: i.ref, quantity: i.quantity, unit: i.unit, preparation: i.preparation ?? null, confidence: i.confidence ?? null })) },
     });
   }
 
@@ -110,7 +118,7 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
     if (!items.length) return toast.error("Add at least one item");
     setBusy(true);
     try {
-      await persist();
+      await persist(saved, true);
       const r = await logEntry({ date, mealType: meal, ref: { kind: "meal", mealId: id }, quantity: servings, unit: "serving" }, null, name);
       toast.success(r.queued ? "Saved offline — will sync automatically" : `Logged to ${MEAL_LABELS[meal]}`);
       invalidate(date);
@@ -200,10 +208,36 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
                   {i.status && i.status !== "ok" ? "fix" : `${fmt((i.nutrients.energy_kcal ?? 0) * servings)} kcal`}
                 </span>
               </button>
-            ))}
+            )).flatMap((el, idx) => {
+              const it = items[idx];
+              const hint = it.unit === "g" ? usualHint(d.usual?.[portionKey(it.name)], it.quantity) : null;
+              if (hint === null) return [el];
+              return [
+                el,
+                <button
+                  key={`${it.key}-usual`}
+                  onClick={() => setItems((all) => all.map((x) => (x.key === it.key ? { ...x, quantity: hint } : x)))}
+                  className="tap -mt-1 ml-4 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-xs font-semibold"
+                  aria-label={`Use your usual ${hint} grams of ${it.name}`}
+                >
+                  <History className="h-3.5 w-3.5" /> You usually have {fmt(hint)} g · Use
+                </button>,
+              ];
+            })}
           </div>
           <p className="mt-3 flex gap-1.5 text-xs text-fg-subtle"><Info className="h-3.5 w-3.5 shrink-0" />Portions are estimated from one photo and can&apos;t see hidden oil or fillings. Nutrition comes from USDA records, calculated — not guessed by AI.</p>
         </section>
+
+        {testMode && d.imageUrl && (
+          <PortionCheck
+            mealId={id}
+            imageUrl={d.imageUrl}
+            scanItems={d.scanItems.map((s) => ({ name: s.name ?? null, isInferred: s.isInferred, category: s.category ?? null, box: s.box ?? null }))}
+            container={d.container ?? null}
+            plateCm={Number(prefs?.plate_diameter_cm) || 26}
+            bowlCm={Number(prefs?.bowl_diameter_cm) || 15}
+          />
+        )}
 
         <div className="grid grid-cols-4 gap-2">
           {MEAL_TYPES.map((m) => (
@@ -229,7 +263,7 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
               value={correction}
               onChange={(e) => setCorrection(e.target.value)}
               placeholder="e.g. it was 2 eggs, not 3, and there was no butter"
-              className="min-h-20 pr-12 text-[15px]"
+              className="min-h-20 pr-12"
               maxLength={500}
             />
             {dict.supported && (

@@ -110,6 +110,11 @@ export const userPreferences = pgTable("user_preferences", {
   waterGoalMl: integer("water_goal_ml").notNull().default(2500),
   /** add logged workout calories back onto the daily calorie target */
   addExerciseToBudget: boolean("add_exercise_to_budget").notNull().default(false),
+  /** portion accuracy: reference sizes used to turn a depth map into centimetres */
+  plateDiameterCm: doublePrecision("plate_diameter_cm").notNull().default(26),
+  bowlDiameterCm: doublePrecision("bowl_diameter_cm").notNull().default(15),
+  /** shows the "check portions" panel with depth + actual-weight fields on meal results */
+  portionTestMode: boolean("portion_test_mode").notNull().default(false),
   createdAt: ts("created_at"),
   updatedAt: ts("updated_at"),
 });
@@ -513,4 +518,40 @@ export const apiRateLimits = pgTable(
     count: integer("count").notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);
+
+/**
+ * Portion accuracy test: per meal item, the AI's first gram estimate, the on-device depth
+ * estimate (shadow mode) and the weight the user measured. item_name "__total__" holds plate totals.
+ * meal_id has only a composite owner FK (added in SQL) so PostgREST never sees two relationships.
+ */
+export const portionSamples = pgTable(
+  "portion_samples",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    mealId: uuid("meal_id").notNull(),
+    itemName: text("item_name").notNull(),
+    category: text("category"),
+    aiG: doublePrecision("ai_g"),
+    depthG: doublePrecision("depth_g"),
+    depthMeta: jsonb("depth_meta"),
+    actualG: doublePrecision("actual_g"),
+    createdAt: ts("created_at"),
+    updatedAt: ts("updated_at"),
+  },
+  (t) => [uniqueIndex("portion_samples_user_meal_item_uq").on(t.userId, t.mealId, t.itemName)],
+);
+
+/** "My usual portions": a running average of what the user actually logs per food name. */
+export const portionMemory = pgTable(
+  "portion_memory",
+  {
+    userId: userId(),
+    nameKey: text("name_key").notNull(),
+    grams: doublePrecision("grams").notNull(),
+    samples: integer("samples").notNull().default(1),
+    updatedAt: ts("updated_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.nameKey] })],
 );
