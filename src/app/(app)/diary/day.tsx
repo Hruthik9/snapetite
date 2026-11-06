@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton, EmptyState, Alert } from "@/components/ui/misc";
 import { MacroInline } from "@/components/nutrition/visuals";
 import { EntrySheet } from "@/components/food/entry-sheet";
+import { ActiveScanBanner } from "@/components/scan/active-scan-banner";
 import { DiaryTabs } from "./tabs";
 import { totalsOf, useDaily, useDiary, useInvalidateDiary } from "@/lib/client/hooks";
 import { api, errorMessage } from "@/lib/client/api";
@@ -57,6 +58,7 @@ export function DiaryDay() {
       />
       <DiaryTabs date={date} />
       <div className="space-y-4 px-5">
+        <ActiveScanBanner />
         <Card className="grid grid-cols-4 divide-x divide-border p-0 text-center">
           {[
             { l: "kcal", v: totals.energy_kcal, t: g?.calorieTargetKcal },

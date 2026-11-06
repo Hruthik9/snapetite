@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { api, errorMessage } from "@/lib/client/api";
+import { saveActiveScan } from "@/components/scan/active-scan-banner";
 import { useDictation } from "@/lib/client/use-dictation";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,7 @@ function Describe() {
     setBusy(true);
     try {
       const r = await api<{ scanId: string }>("/api/scan/meal-text", { method: "POST", json: { description: text.trim() } });
+      saveActiveScan(r.scanId, "meal", text.trim().slice(0, 30));
       const ctx = new URLSearchParams();
       for (const k of ["meal", "date"]) { const v = sp.get(k); if (v) ctx.set(k, v); }
       router.push(`/scan/job/${r.scanId}?${ctx}`);

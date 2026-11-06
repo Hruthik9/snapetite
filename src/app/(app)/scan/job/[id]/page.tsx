@@ -13,6 +13,7 @@ import { Alert, Badge } from "@/components/ui/misc";
 import { FoodRow } from "@/components/food/food-search";
 import { ProductForm } from "@/components/food/product-form";
 import { QuantitySheet, loggableFromCandidate, type Loggable } from "@/components/food/quantity-sheet";
+import { clearActiveScan } from "@/components/scan/active-scan-banner";
 import { RecipeEditor, type RecipeDraft } from "@/components/food/recipe-editor";
 import { useScanJob } from "@/lib/client/hooks";
 import { api, errorMessage } from "@/lib/client/api";
@@ -45,7 +46,7 @@ function Processing({ mode, imageUrl }: { mode: string; imageUrl: string | null 
         <Loader2 className="h-5 w-5 animate-spin text-accent" />
         <div>
           <p className="font-semibold">{stages[i]}…</p>
-          <p className="text-xs text-fg-muted">Usually 5–15 seconds. You can leave this screen; results are saved.</p>
+          <p className="text-xs text-fg-muted">Usually 5–15 seconds. If you return to Home, your results card will appear there automatically.</p>
         </div>
       </CardContent>
     </Card>
@@ -91,9 +92,12 @@ export default function ScanJobPage({ params }: { params: Promise<{ id: string }
   useEffect(() => {
     if (data?.status === "completed" && data.mode === "meal") {
       const r = data.result as { mealId?: string; notFood?: boolean };
-      if (r.mealId) router.replace(`/meals/${r.mealId}?new=1${meal ? `&meal=${meal}` : ""}${date ? `&date=${date}` : ""}`);
+      if (r.mealId) {
+        clearActiveScan(id);
+        router.replace(`/meals/${r.mealId}?new=1${meal ? `&meal=${meal}` : ""}${date ? `&date=${date}` : ""}`);
+      }
     }
-  }, [data, router, meal, date]);
+  }, [data, router, meal, date, id]);
 
   const title = data?.mode === "label" ? "Confirm label" : data?.mode === "product" ? "Product" : data?.mode === "recipe" ? "Recipe" : "Analyzing";
   const retryHref = `/scan?mode=${data?.mode === "label" ? "label" : data?.mode === "meal" ? "meal" : "product"}${barcode ? `&barcode=${barcode}` : ""}`;
@@ -138,7 +142,7 @@ export default function ScanJobPage({ params }: { params: Promise<{ id: string }
         )}
         {data?.provider && <p className="text-center text-[11px] text-fg-subtle"><Sparkles className="mr-1 inline h-3 w-3" />Recognized by {data.provider} · nutrition from databases & your foods</p>}
       </div>
-      <QuantitySheet open={Boolean(item)} onOpenChange={(o) => !o && setItem(null)} item={item} defaultMeal={meal} date={date} />
+      <QuantitySheet open={Boolean(item)} onOpenChange={(o) => { if (!o) { setItem(null); clearActiveScan(id); } }} item={item} defaultMeal={meal} date={date} />
     </div>
   );
 }

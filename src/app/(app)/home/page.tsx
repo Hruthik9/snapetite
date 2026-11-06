@@ -13,6 +13,7 @@ import { QuantitySheet, loggableFromCandidate, mealForNow, type Loggable } from 
 import { EntrySheet } from "@/components/food/entry-sheet";
 import { SwipeRow } from "@/components/food/swipe-row";
 import { WeeklyRecap } from "@/components/nutrition/weekly-recap";
+import { ActiveScanBanner } from "@/components/scan/active-scan-banner";
 import { totalsOf, useDaily, useDiary, useInvalidateDiary, useProfile } from "@/lib/client/hooks";
 import { logEntry, logWater } from "@/lib/client/sync";
 import { api, errorMessage } from "@/lib/client/api";
@@ -152,6 +153,7 @@ export default function HomePage() {
       </header>
 
       <div className="space-y-4 px-5">
+        <ActiveScanBanner />
         <WeekStrip selected={date} onSelect={setDate} logged={logged} />
 
         {daily.isLoading && diary.isLoading ? (
