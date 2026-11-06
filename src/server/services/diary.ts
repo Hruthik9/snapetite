@@ -33,7 +33,7 @@ export async function resolveRef(supabase: SupabaseClient, ref: FoodRef): Promis
   if (ref.kind === "product") {
     const { data, error } = await supabase
       .from("food_products")
-      .select("id, name, brand, product_nutrition(*)")
+      .select("id, name, brand, product_nutrition!product_nutrition_owner_fk(*)")
       .eq("id", ref.productId)
       .maybeSingle();
     if (error) dbError(error);
@@ -72,7 +72,7 @@ export async function resolveRef(supabase: SupabaseClient, ref: FoodRef): Promis
       verification: "user_entered",
     };
   }
-  const { data, error } = await supabase.from("meals").select("*, meal_items(verification)").eq("id", ref.mealId).maybeSingle();
+  const { data, error } = await supabase.from("meals").select("*, meal_items!meal_items_owner_fk(verification)").eq("id", ref.mealId).maybeSingle();
   if (error) dbError(error);
   if (!data) throw new ApiError(404, "not_found", "Meal not found");
   const items = (data.meal_items as { verification: Verification }[]) ?? [];
@@ -155,7 +155,7 @@ export async function logFood(supabase: SupabaseClient, input: LogInput): Promis
 export async function updateLog(supabase: SupabaseClient, id: string, patch: z.infer<typeof logPatch>) {
   const { data: row, error } = await supabase
     .from("food_logs")
-    .select("*, food_log_nutrition_snapshots(*)")
+    .select("*, food_log_nutrition_snapshots!flns_owner_fk(*)")
     .eq("id", id)
     .maybeSingle();
   if (error) dbError(error);
@@ -239,7 +239,7 @@ export function rowToEntry(r: Record<string, unknown>): DiaryEntry {
 export async function getEntries(supabase: SupabaseClient, from: string, to: string): Promise<DiaryEntry[]> {
   const { data, error } = await supabase
     .from("food_logs")
-    .select("*, food_log_nutrition_snapshots(*), food_products(image_path, external_image_url), meals(food_images(storage_path))")
+    .select("*, food_log_nutrition_snapshots!flns_owner_fk(*), food_products!food_logs_product_owner_fk(image_path, external_image_url), meals!food_logs_meal_owner_fk(food_images!meals_image_owner_fk(storage_path))")
     .gte("log_date", from)
     .lte("log_date", to)
     .order("log_date")

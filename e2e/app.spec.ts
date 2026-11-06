@@ -31,7 +31,7 @@ async function stubApi(page: Page, opts: { failLog?: () => boolean } = {}) {
     calls.push({ url: url.pathname + url.search, method: req.method(), body });
     const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     const p = url.pathname;
-    if (p === "/api/profile") return json({ email: "test@example.com", emailVerified: true, profile: { display_name: "Alex", onboarded_at: "2026-01-01", sex: "male", birth_date: "1998-05-01", height_cm: 178, weight_kg: 80, activity_level: "moderate", goal_type: "lose", weekly_rate_kg: -0.5 }, preferences: { unit_system: "metric", water_goal_ml: 2500 }, goals: { calorie_target_kcal: 2200, protein_g: 160, carbs_g: 220, fat_g: 70 } });
+    if (p === "/api/profile") return json({ email: "test@example.com", emailVerified: true, profile: { display_name: "Sai", onboarded_at: "2026-01-01", sex: "male", birth_date: "1998-05-01", height_cm: 178, weight_kg: 80, activity_level: "moderate", goal_type: "lose", weekly_rate_kg: -0.5 }, preferences: { unit_system: "metric", water_goal_ml: 2500 }, goals: { calorie_target_kcal: 2200, protein_g: 160, carbs_g: 220, fat_g: 70 } });
     if (p === "/api/analytics/daily") return json({ date: today, goals, totals: n(), byMeal: {}, waterMl: 750, waterGoalMl: 2500, activity: { caloriesBurnedKcal: null, steps: null }, remainingKcal: 1430, coach: { remaining: { kcal: 1430, protein: 91, carbs: 143, fat: 51 }, message: "1430 kcal left, and protein is the gap (91 g to go). Higher-protein picks below.", suggestions: [{ productId: yogurt.productId, name: yogurt.name, brand: "Acme", servingLabel: "1 container (170 g)", kcal: 130, protein: 17, carbs: 9, fat: 3 }] } });
     if (p === "/api/analytics/weekly") return json({ insights: [{ id: "protein_low", tone: "attention", title: "Protein often below target", body: "Average 118 g/day vs a 160 g target." }] });
     if (p === "/api/analytics/range") return json({ from: today, to: today, days: [{ date: today, entries: 2, mealsLogged: 2, nutrients: n({ energy_kcal: 770, protein_g: 69, carbs_g: 77, fat_g: 19 }), goal: { kcal: 2200, protein: 160, carbs: 220, fat: 70 } }], weights: [], summary: { daysLogged: 1, totalDays: 30, avgCalories: 770, avgProtein: 69, avgCarbs: 77, avgFat: 19, avgFiber: 4, avgSugar: 7, avgSodium: 885, calorieAdherencePct: 0, proteinAdherencePct: 0, avgMealsLogged: 2, macroSplit: { protein: 0.36, carbs: 0.41, fat: 0.23 }, weightChangeKg: null }, insights: [] });
@@ -53,6 +53,15 @@ async function stubApi(page: Page, opts: { failLog?: () => boolean } = {}) {
     }
     if (p === "/api/sync") return json({ results: (body.ops as { payload: { clientId: string } }[]).map((o) => ({ clientId: o.payload.clientId, ok: true })) });
     if (p === "/api/water") return json({ ok: true }, 201);
+    if (/^\/api\/diary\/e\d\/again$/.test(p)) return json({ id: "new-again", duplicate: false }, 201);
+    if (/^\/api\/diary\/e\d$/.test(p) && req.method() === "DELETE") return json({ ok: true });
+    if (p === "/api/scan/meal-text") return json({ scanId: "33333333-3333-4333-8333-333333333333", status: "processing" }, 202);
+    if (p === "/api/scans/33333333-3333-4333-8333-333333333333") return json({ id: "33333333-3333-4333-8333-333333333333", mode: "meal", status: "completed", result: { mealId: "22222222-2222-4222-8222-222222222222" }, imageUrl: null });
+    if (p === "/api/activity/workout" && req.method() === "POST") return json({ id: "w1", caloriesBurnedKcal: Math.round(9.8 * 80 * (body.durationMin / 60)) }, 201);
+    if (p === "/api/items/resolve") return json({ items: body.items.map((i: Record<string, unknown>) => ({ ...i, nutrients: n({ energy_kcal: 100 }), status: "ok" })) });
+    if (p === "/api/meals/22222222-2222-4222-8222-222222222222/refine") return json({ name: "Chicken rice bowl", clarifyingQuestion: null, items: [
+      { name: "Grilled chicken", ref: { kind: "usda", fdcId: "171477" }, quantity: 150, unit: "g", grams: 150, confidence: 0.9, nutrients: n({ energy_kcal: 248, protein_g: 46, carbs_g: 0, fat_g: 5.4 }), status: "ok" },
+    ] });
     if (p === "/api/meals/22222222-2222-4222-8222-222222222222" && req.method() === "GET") return json({
       id: "22222222-2222-4222-8222-222222222222", name: "Chicken rice bowl", notes: null, isSaved: false, imageUrl: null, totalWeightG: 415,
       totals: n({ energy_kcal: 640, protein_g: 52, carbs_g: 68, fat_g: 16 }), portionConfidence: "medium", clarifyingQuestion: "Was the chicken cooked with oil or butter?", referenceObject: "plate", lowConfidence: false,
@@ -239,4 +248,89 @@ test("onboarding is one question per screen", async ({ page }) => {
   await page.screenshot({ path: "e2e/screenshots/10-onboarding.png" });
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "How active are you?" })).toBeVisible();
+});
+
+test("describe a meal in text → analysis → meal result", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  await page.goto("/describe");
+  await page.getByLabel("What did you eat?").fill("grilled chicken with rice");
+  await page.getByRole("button", { name: /Analyze/ }).click();
+  await page.waitForURL("**/meals/22222222-2222-4222-8222-222222222222**");
+  expect(calls.find((c) => c.url === "/api/scan/meal-text")?.body).toEqual({ description: "grilled chicken with rice" });
+  await expect(page.getByText("Ingredients")).toBeVisible();
+});
+
+test("fix with AI applies a text correction to meal items", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  await page.goto("/meals/22222222-2222-4222-8222-222222222222");
+  await page.getByRole("button", { name: /Fix results/ }).click();
+  await page.getByLabel("Describe the correction").fill("no rice and no oil");
+  await page.getByRole("button", { name: "Apply correction" }).click();
+  await expect(page.getByLabel("Describe the correction")).toHaveValue("");
+  const refine = calls.find((c) => c.url.endsWith("/refine"));
+  expect((refine?.body as { correction: string; items: unknown[] }).correction).toBe("no rice and no oil");
+  expect((refine?.body as { items: unknown[] }).items).toHaveLength(3);
+});
+
+test("exercise logging estimates burn from weight", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  await page.goto("/exercise");
+  await page.getByRole("button", { name: /Running/ }).click();
+  await page.getByRole("button", { name: "30", exact: true }).click();
+  await expect(page.getByText(/^392\s*kcal$/)).toBeVisible(); // 9.8 MET × 80 kg × 0.5 h
+  await page.getByRole("button", { name: "Log workout" }).click();
+  await expect.poll(() => calls.some((c) => c.url === "/api/activity/workout" && c.method === "POST")).toBe(true);
+  await page.screenshot({ path: "e2e/screenshots/11-exercise.png", fullPage: true });
+});
+
+test("swipe left deletes with undo; swipe right logs again", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  const card = page.getByRole("button", { name: /Chicken rice bowl/ });
+  await card.scrollIntoViewIfNeeded();
+  const box = (await card.boundingBox())!;
+  const y = box.y + box.height / 2;
+  // swipe left → hidden, Undo restores, no DELETE sent
+  await page.mouse.move(box.x + box.width - 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 120, y, { steps: 6 });
+  await page.mouse.move(box.x + 40, y, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.getByText("Deleted Chicken rice bowl")).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).dispatchEvent("click");
+  await expect(card).toBeVisible();
+  // swipe right → log again
+  const box2 = (await card.boundingBox())!;
+  await page.mouse.move(box2.x + 20, y);
+  await page.mouse.down();
+  await page.mouse.move(box2.x + 120, y, { steps: 6 });
+  await page.mouse.move(box2.x + box2.width - 40, y, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => calls.some((c) => c.url === "/api/diary/e2/again")).toBe(true);
+  await page.waitForTimeout(6300);
+  expect(calls.some((c) => c.method === "DELETE" && c.url.startsWith("/api/diary/e2"))).toBe(false);
+});
+
+test("weekly recap compares this week with last week", async ({ page }) => {
+  await stubApi(page);
+  await page.route("**/api/analytics/range**", async (route) => {
+    const u = new URL(route.request().url());
+    const from = new Date(u.searchParams.get("from") + "T12:00:00");
+    const to = new Date(u.searchParams.get("to") + "T12:00:00");
+    const days = [];
+    for (let d = new Date(from), i = 0; d <= to; d.setDate(d.getDate() + 1), i++) {
+      const recent = to.getTime() - d.getTime() < 7 * 864e5;
+      days.push({ date: d.toLocaleDateString("en-CA"), entries: 2, mealsLogged: 2, nutrients: n({ energy_kcal: recent ? 2100 : 2400, protein_g: recent ? 150 : 100 }), goal: { kcal: 2200, protein: 160, carbs: 220, fat: 70 } });
+    }
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ from: u.searchParams.get("from"), to: u.searchParams.get("to"), days, weights: [], summary: {}, insights: [] }) });
+  });
+  await login(page);
+  const recap = page.getByRole("region", { name: "Weekly recap" });
+  await expect(recap.getByText("2,100")).toBeVisible();
+  await expect(recap.getByText(/−300 vs last wk/)).toBeVisible();
+  await expect(recap.getByText("7/7").first()).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/12-weekly-recap.png", fullPage: true });
 });

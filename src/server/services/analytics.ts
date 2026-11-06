@@ -39,8 +39,9 @@ export async function daily(supabase: SupabaseClient, date: string) {
     getEntries(supabase, date, date),
     goalsOn(supabase, date),
     supabase.from("water_logs").select("amount_ml").eq("log_date", date),
-    supabase.from("activity_logs").select("calories_burned_kcal, steps, source").eq("log_date", date),
-    supabase.from("user_preferences").select("water_goal_ml").maybeSingle(),
+    // select("*") so this keeps working before the exercise migration is applied
+    supabase.from("activity_logs").select("*").eq("log_date", date).order("created_at"),
+    supabase.from("user_preferences").select("*").maybeSingle(),
   ]);
   const { totals, partial } = sumNutrients(entries.map((e) => e.nutrients));
   const byMeal = Object.fromEntries(
@@ -53,6 +54,17 @@ export async function daily(supabase: SupabaseClient, date: string) {
   const burned = (activity.data ?? []).reduce((s, a) => s + ((a.calories_burned_kcal as number) ?? 0), 0);
   const steps = (activity.data ?? []).reduce((s, a) => s + ((a.steps as number) ?? 0), 0);
   const consumed = totals.energy_kcal ?? 0;
+  const addExercise = Boolean(prefs.data?.add_exercise_to_budget);
+  const workouts = (activity.data ?? [])
+    .filter((a) => String(a.source).startsWith("workout:"))
+    .map((a) => ({
+      id: String(a.source).slice("workout:".length),
+      activity: (a.activity as string | null) ?? "other",
+      intensity: (a.intensity as string | null) ?? "moderate",
+      durationMin: (a.duration_min as number | null) ?? null,
+      caloriesBurnedKcal: (a.calories_burned_kcal as number | null) ?? 0,
+    }));
+  const budgetBonus = addExercise ? burned : 0;
   return {
     date,
     goals,
@@ -62,8 +74,10 @@ export async function daily(supabase: SupabaseClient, date: string) {
     entries,
     waterMl,
     waterGoalMl: (prefs.data?.water_goal_ml as number) ?? 2500,
-    activity: { caloriesBurnedKcal: activity.data?.length ? burned : null, steps: activity.data?.length ? steps : null },
-    remainingKcal: goals ? goals.calorieTargetKcal - consumed : null,
+    activity: { caloriesBurnedKcal: activity.data?.length ? burned : null, steps: activity.data?.length ? steps : null, workouts, addExerciseToBudget: addExercise },
+    /** calorie target for the day, including burned calories when the user opted in */
+    targetKcal: goals ? goals.calorieTargetKcal + budgetBonus : null,
+    remainingKcal: goals ? goals.calorieTargetKcal + budgetBonus - consumed : null,
   };
 }
 

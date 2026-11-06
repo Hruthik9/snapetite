@@ -15,7 +15,7 @@ import type { ProductInput } from "@/lib/validation";
 
 const PRODUCT_SELECT = `id, name, brand, category, flavor, kind, package_size, package_unit, ingredients_text, allergens,
   image_path, external_image_url, fingerprint, archived_at, created_at, updated_at,
-  product_nutrition(*), product_barcodes(gtin, raw_value, format), saved_foods(is_favorite, use_count, last_used_at, default_quantity, default_unit)`;
+  product_nutrition!product_nutrition_owner_fk(*), product_barcodes!product_barcodes_owner_fk(gtin, raw_value, format), saved_foods!saved_foods_owner_fk(is_favorite, use_count, last_used_at, default_quantity, default_unit)`;
 
 type Row = Record<string, unknown>;
 const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
@@ -262,7 +262,7 @@ export async function importExternal(supabase: SupabaseClient, ref: FoodRef, sav
 export async function listLibrary(supabase: SupabaseClient, opts: { q?: string; limit?: number; favoritesOnly?: boolean }) {
   let q = supabase
     .from("food_products")
-    .select(PRODUCT_SELECT.replace("saved_foods(", "saved_foods!inner("))
+    .select(PRODUCT_SELECT.replace("saved_foods!saved_foods_owner_fk(", "saved_foods!saved_foods_owner_fk!inner("))
     .is("archived_at", null)
     .order("updated_at", { ascending: false })
     .limit(opts.limit ?? 100);

@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { RefreshCcw, Trash2 } from "lucide-react";
+import { Copy, RefreshCcw, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
@@ -9,10 +9,10 @@ import { Alert } from "@/components/ui/misc";
 import { MacroInline, NutrientTable, SourceBadge } from "@/components/nutrition/visuals";
 import { api, errorMessage } from "@/lib/client/api";
 import { useInvalidateDiary } from "@/lib/client/hooks";
-import { availableUnits } from "./quantity-sheet";
+import { availableUnits, mealForNow } from "./quantity-sheet";
 import { computeForQuantity, UnitConversionError } from "@/lib/nutrition/engine";
 import { UNIT_LABELS, type Unit } from "@/lib/nutrition/units";
-import { cn, fmt } from "@/lib/utils";
+import { cn, fmt, today, uuid } from "@/lib/utils";
 import { MEAL_LABELS, MEAL_TYPES, type BasisDTO, type DiaryEntry, type MealType } from "@/lib/types";
 
 /** Edit a diary entry: quantity/unit (rescaled from its frozen snapshot), meal, date (move), delete, recalc. */
@@ -71,6 +71,20 @@ function EntryForm({ entry, onClose }: { entry: DiaryEntry; onClose: () => void 
     }
   }
 
+  async function again() {
+    setBusy("again");
+    try {
+      await api(`/api/diary/${entry.id}/again`, { method: "POST", json: { date: today(), mealType: mealForNow(), clientId: uuid() } });
+      toast.success("Logged again for today");
+      invalidate(today());
+      onClose();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const pending = entry.pending;
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()} title={entry.displayName} description={entry.brand ?? undefined}>
@@ -99,6 +113,7 @@ function EntryForm({ entry, onClose }: { entry: DiaryEntry; onClose: () => void 
           <Button variant="outline" onClick={() => save({ recalculate: true })} loading={busy === "recalc"} disabled={pending || !(entry.productId || entry.recipeId || entry.mealId)}><RefreshCcw className="h-4 w-4" /> Use current values</Button>
           <Button variant="outline" className="text-danger" onClick={remove} loading={busy === "delete"} disabled={pending}><Trash2 className="h-4 w-4" /> Delete</Button>
         </div>
+        <Button variant="secondary" className="w-full" onClick={again} loading={busy === "again"} disabled={pending}><Copy className="h-4 w-4" /> Log again today</Button>
         <p className="text-xs text-fg-subtle">This entry keeps the nutrition values it was logged with{entry.nutritionVersion ? ` (food version ${entry.nutritionVersion})` : ""}. “Use current values” recalculates it from the food&apos;s latest version.</p>
         <details className="rounded-2xl bg-muted/60 px-4 py-2">
           <summary className="cursor-pointer py-1 text-sm font-semibold">All nutrients</summary>

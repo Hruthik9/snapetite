@@ -1,7 +1,7 @@
 /* Snapetite service worker — offline app shell + runtime caching.
  * Data writes are NOT handled here: the app stores pending logs in IndexedDB and syncs them
  * itself (idempotent by clientId). This SW keeps the UI loadable offline. */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `static-${VERSION}`;
 const PAGES = `pages-${VERSION}`;
 const OFFLINE_URL = "/offline";

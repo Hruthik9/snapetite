@@ -66,7 +66,7 @@ export async function saveRecipe(supabase: SupabaseClient, input: z.infer<typeof
 export async function getRecipe(supabase: SupabaseClient, id: string) {
   const { data, error } = await supabase
     .from("recipes")
-    .select("*, recipe_ingredients(*), food_images(storage_path)")
+    .select("*, recipe_ingredients!recipe_ingredients_owner_fk(*), food_images!recipes_image_owner_fk(storage_path)")
     .eq("id", id)
     .maybeSingle();
   if (error) dbError(error);

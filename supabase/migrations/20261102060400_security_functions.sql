@@ -38,70 +38,88 @@ begin
   alter table public.scan_history add constraint scan_history_id_user_uq unique (id, user_id);
 
   alter table public.product_barcodes drop constraint if exists product_barcodes_owner_fk cascade;
+  alter table public.product_barcodes drop constraint if exists product_barcodes_product_id_food_products_id_fk cascade;
   alter table public.product_barcodes add constraint product_barcodes_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete cascade;
 
   alter table public.product_nutrition drop constraint if exists product_nutrition_owner_fk cascade;
+  alter table public.product_nutrition drop constraint if exists product_nutrition_product_id_food_products_id_fk cascade;
   alter table public.product_nutrition add constraint product_nutrition_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete cascade;
 
   alter table public.product_nutrition_versions drop constraint if exists pnv_owner_fk cascade;
+  alter table public.product_nutrition_versions drop constraint if exists product_nutrition_versions_product_id_food_products_id_fk cascade;
   alter table public.product_nutrition_versions add constraint pnv_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete cascade;
 
   alter table public.saved_foods drop constraint if exists saved_foods_owner_fk cascade;
+  alter table public.saved_foods drop constraint if exists saved_foods_product_id_food_products_id_fk cascade;
   alter table public.saved_foods add constraint saved_foods_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete cascade;
 
   alter table public.meal_items drop constraint if exists meal_items_owner_fk cascade;
+  alter table public.meal_items drop constraint if exists meal_items_meal_id_meals_id_fk cascade;
   alter table public.meal_items add constraint meal_items_owner_fk
     foreign key (meal_id, user_id) references public.meals (id, user_id) on delete cascade;
 
   alter table public.meal_items drop constraint if exists meal_items_product_owner_fk cascade;
+  alter table public.meal_items drop constraint if exists meal_items_product_id_food_products_id_fk cascade;
   alter table public.meal_items add constraint meal_items_product_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete set null (product_id);
 
   alter table public.recipe_ingredients drop constraint if exists recipe_ingredients_owner_fk cascade;
+  alter table public.recipe_ingredients drop constraint if exists recipe_ingredients_recipe_id_recipes_id_fk cascade;
   alter table public.recipe_ingredients add constraint recipe_ingredients_owner_fk
     foreign key (recipe_id, user_id) references public.recipes (id, user_id) on delete cascade;
 
   alter table public.recipe_ingredients drop constraint if exists recipe_ingredients_product_owner_fk cascade;
+  alter table public.recipe_ingredients drop constraint if exists recipe_ingredients_product_id_food_products_id_fk cascade;
   alter table public.recipe_ingredients add constraint recipe_ingredients_product_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete set null (product_id);
 
   alter table public.food_log_nutrition_snapshots drop constraint if exists flns_owner_fk cascade;
+  alter table public.food_log_nutrition_snapshots drop constraint if exists food_log_nutrition_snapshots_food_log_id_food_logs_id_fk cascade;
   alter table public.food_log_nutrition_snapshots add constraint flns_owner_fk
     foreign key (food_log_id, user_id) references public.food_logs (id, user_id) on delete cascade;
 
   alter table public.food_logs drop constraint if exists food_logs_product_owner_fk cascade;
+  alter table public.food_logs drop constraint if exists food_logs_product_id_food_products_id_fk cascade;
   alter table public.food_logs add constraint food_logs_product_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete set null (product_id);
 
   alter table public.food_logs drop constraint if exists food_logs_recipe_owner_fk cascade;
+  alter table public.food_logs drop constraint if exists food_logs_recipe_id_recipes_id_fk cascade;
   alter table public.food_logs add constraint food_logs_recipe_owner_fk
     foreign key (recipe_id, user_id) references public.recipes (id, user_id) on delete set null (recipe_id);
 
   alter table public.food_logs drop constraint if exists food_logs_meal_owner_fk cascade;
+  alter table public.food_logs drop constraint if exists food_logs_meal_id_meals_id_fk cascade;
   alter table public.food_logs add constraint food_logs_meal_owner_fk
     foreign key (meal_id, user_id) references public.meals (id, user_id) on delete set null (meal_id);
 
   alter table public.food_images drop constraint if exists food_images_product_owner_fk cascade;
+  alter table public.food_images drop constraint if exists food_images_product_id_food_products_id_fk cascade;
   alter table public.food_images add constraint food_images_product_owner_fk
     foreign key (product_id, user_id) references public.food_products (id, user_id) on delete set null (product_id);
 
   alter table public.scan_history drop constraint if exists scan_history_image_owner_fk cascade;
+  alter table public.scan_history drop constraint if exists scan_history_image_id_food_images_id_fk cascade;
   alter table public.scan_history add constraint scan_history_image_owner_fk
     foreign key (image_id, user_id) references public.food_images (id, user_id) on delete set null (image_id);
 
   alter table public.scan_history drop constraint if exists scan_history_product_owner_fk cascade;
+  alter table public.scan_history drop constraint if exists scan_history_matched_product_id_food_products_id_fk cascade;
   alter table public.scan_history add constraint scan_history_product_owner_fk
     foreign key (matched_product_id, user_id) references public.food_products (id, user_id) on delete set null (matched_product_id);
 
   alter table public.meals drop constraint if exists meals_image_owner_fk cascade;
+  alter table public.meals drop constraint if exists meals_image_id_food_images_id_fk cascade;
+  alter table public.meals drop constraint if exists meals_scan_id_scan_history_id_fk cascade;
   alter table public.meals add constraint meals_image_owner_fk
     foreign key (image_id, user_id) references public.food_images (id, user_id) on delete set null (image_id);
 
   alter table public.recipes drop constraint if exists recipes_image_owner_fk cascade;
+  alter table public.recipes drop constraint if exists recipes_image_id_food_images_id_fk cascade;
   alter table public.recipes add constraint recipes_image_owner_fk
     foreign key (image_id, user_id) references public.food_images (id, user_id) on delete set null (image_id);
 

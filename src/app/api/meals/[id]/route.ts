@@ -11,9 +11,13 @@ const id = (p: { id: string }) => z.string().uuid().parse(p.id);
 
 export const GET = route<{ id: string }>(
   async ({ supabase, params }) => {
-    const { data, error } = await supabase.from("meals").select("*, meal_items(*), food_images(storage_path), scan_history(result)").eq("id", id(params)).maybeSingle();
+    const { data, error } = await supabase.from("meals").select("*, meal_items!meal_items_owner_fk(*), food_images!meals_image_owner_fk(storage_path)").eq("id", id(params)).maybeSingle();
     if (error) dbError(error);
     if (!data) throw new ApiError(404, "not_found", "Meal not found");
+    // scan_history is fetched separately: meals.scan_id has no FK in every deployed schema version
+    const { data: scanRow } = data.scan_id
+      ? await supabase.from("scan_history").select("result").eq("id", data.scan_id).maybeSingle()
+      : { data: null };
     const img = Array.isArray(data.food_images) ? data.food_images[0] : data.food_images;
     const urls = await signedUrls(supabase, [img?.storage_path]);
     const items = ((data.meal_items as Record<string, unknown>[]) ?? [])
@@ -30,7 +34,7 @@ export const GET = route<{ id: string }>(
           sourceCode: i.source_code, nutrients: nutrientsFromRow(i), status: ref ? "ok" : "unmatched",
         };
       });
-    const scan = (Array.isArray(data.scan_history) ? data.scan_history[0] : data.scan_history) as { result?: { recognition?: { portion_confidence?: string; clarifying_question?: string | null; reference_object?: string | null; notes?: string | null }; lowConfidence?: boolean; items?: { range?: unknown; isInferred?: boolean }[] } } | null;
+    const scan = scanRow as { result?: { recognition?: { portion_confidence?: string; clarifying_question?: string | null; reference_object?: string | null; notes?: string | null }; lowConfidence?: boolean; items?: { range?: unknown; isInferred?: boolean }[] } } | null;
     const rec = scan?.result?.recognition;
     return {
       portionConfidence: rec?.portion_confidence ?? null,

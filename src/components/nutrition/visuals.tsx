@@ -138,7 +138,7 @@ export function Ring({ pct, size = 64, stroke = 7, color = "var(--fg)", track = 
 }
 
 /** Big "calories left" card: number left, ring with flame on the right. */
-export function CalorieHero({ consumed, target, burned }: { consumed: number; target: number | null; burned?: number | null }) {
+export function CalorieHero({ consumed, target, burned, burnedIncluded }: { consumed: number; target: number | null; burned?: number | null; burnedIncluded?: boolean }) {
   const left = target !== null ? Math.round(target - consumed) : null;
   const over = left !== null && left < 0;
   return (
@@ -149,7 +149,7 @@ export function CalorieHero({ consumed, target, burned }: { consumed: number; ta
           {left === null ? "Calories eaten" : over ? "Calories over" : "Calories left"}
         </p>
         {target !== null && (
-          <p className="num mt-3 text-xs text-fg-subtle">{fmt(consumed)} eaten · {fmt(target)} goal{burned ? ` · ${fmt(burned)} burned` : ""}</p>
+          <p className="num mt-3 text-xs text-fg-subtle">{fmt(consumed)} eaten · {fmt(target)} goal{burned ? ` · ${burnedIncluded ? "+" : ""}${fmt(burned)} burned` : ""}</p>
         )}
       </div>
       <Ring pct={target ? consumed / target : 0} size={104} stroke={10} over={over}>

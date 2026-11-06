@@ -80,7 +80,13 @@ export interface DailyResponse {
   byMeal: Record<MealType, { count: number; totals: Nutrients }>;
   waterMl: number;
   waterGoalMl: number;
-  activity: { caloriesBurnedKcal: number | null; steps: number | null };
+  activity: {
+    caloriesBurnedKcal: number | null;
+    steps: number | null;
+    workouts?: { id: string; activity: string; intensity: string; durationMin: number | null; caloriesBurnedKcal: number }[];
+    addExerciseToBudget?: boolean;
+  };
+  targetKcal?: number | null;
   remainingKcal: number | null;
   coach: {
     remaining: { kcal: number; protein: number; carbs: number; fat: number };

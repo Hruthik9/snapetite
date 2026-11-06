@@ -108,6 +108,8 @@ export const userPreferences = pgTable("user_preferences", {
   showMicros: boolean("show_micros").notNull().default(true),
   insightsEnabled: boolean("insights_enabled").notNull().default(true),
   waterGoalMl: integer("water_goal_ml").notNull().default(2500),
+  /** add logged workout calories back onto the daily calorie target */
+  addExerciseToBudget: boolean("add_exercise_to_budget").notNull().default(false),
   createdAt: ts("created_at"),
   updatedAt: ts("updated_at"),
 });
@@ -492,7 +494,11 @@ export const activityLogs = pgTable(
     logDate: date("log_date").notNull(),
     caloriesBurnedKcal: doublePrecision("calories_burned_kcal"),
     steps: integer("steps"),
+    /** "manual" (one per day) or "workout:<uuid>" (one row per logged workout) */
     source: text("source").notNull().default("manual"),
+    activity: text("activity"),
+    durationMin: doublePrecision("duration_min"),
+    intensity: text("intensity"),
     createdAt: ts("created_at"),
   },
   (t) => [uniqueIndex("activity_logs_user_date_source_uq").on(t.userId, t.logDate, t.source)],

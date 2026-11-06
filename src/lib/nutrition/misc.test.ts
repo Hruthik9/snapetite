@@ -78,3 +78,39 @@ describe("health score", () => {
     expect(healthScore(n({ energy_kcal: 100 }))).toBeNull();
   });
 });
+
+import { exerciseKcal } from "./exercise";
+describe("exerciseKcal", () => {
+  it("uses MET × kg × hours", () => {
+    expect(exerciseKcal("running", "moderate", 30, 70)).toBe(Math.round(9.8 * 70 * 0.5));
+  });
+  it("returns null without a weight instead of guessing", () => {
+    expect(exerciseKcal("walking", "light", 30, null)).toBeNull();
+  });
+  it("falls back to 'other' for unknown activities", () => {
+    expect(exerciseKcal("unknown", "light", 60, 100)).toBe(300);
+  });
+});
+
+import { projectGoal, trendKgPerWeek } from "./projection";
+describe("goal projection", () => {
+  const pts = [0, 7, 14, 21].map((d, i) => ({ date: new Date(Date.UTC(2026, 9, 1 + d)).toISOString().slice(0, 10), kg: 80 - i * 0.5 }));
+  it("computes a least-squares weekly trend", () => {
+    expect(trendKgPerWeek(pts)).toBeCloseTo(-0.5, 5);
+  });
+  it("uses the trend when it moves toward the goal", () => {
+    const p = projectGoal({ currentKg: 78.5, targetKg: 75, weights: pts, plannedWeeklyRateKg: -0.25, from: new Date("2026-11-01T12:00:00Z") });
+    expect(p?.method).toBe("trend");
+    expect(p?.weeksLeft).toBeCloseTo(7, 5);
+  });
+  it("falls back to the plan when the trend goes the wrong way", () => {
+    const up = pts.map((x, i) => ({ ...x, kg: 78 + i * 0.3 }));
+    const p = projectGoal({ currentKg: 79, targetKg: 75, weights: up, plannedWeeklyRateKg: -0.5 });
+    expect(p?.method).toBe("plan");
+    expect(p?.weeksLeft).toBeCloseTo(8, 5);
+  });
+  it("returns null without a target or a usable pace", () => {
+    expect(projectGoal({ currentKg: 80, targetKg: null, weights: pts })).toBeNull();
+    expect(projectGoal({ currentKg: 80, targetKg: 75, weights: [], plannedWeeklyRateKg: 0 })).toBeNull();
+  });
+});

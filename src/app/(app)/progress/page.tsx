@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { format, parseISO, subDays } from "date-fns";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Download, Scale } from "lucide-react";
+import { Download, Flag, Scale } from "lucide-react";
 import { PageHeader } from "@/components/app/shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ import { useRange } from "../diary/range-hook";
 import { useProfile } from "@/lib/client/hooks";
 import { KG_PER_LB } from "@/lib/utils";
 import { fmt, today } from "@/lib/utils";
+import { projectGoal } from "@/lib/nutrition/projection";
 
 type Preset = "7" | "30" | "90" | "365" | "custom";
 const tick = { fontSize: 11, fill: "var(--fg-muted)" };
@@ -54,6 +55,14 @@ export default function Progress() {
     { name: "Fat", value: Math.round(s.macroSplit.fat * 100), color: "var(--fat)" },
   ] : [];
   const weights = (r.data?.weights ?? []).map((w) => ({ label: format(parseISO(w.date), "MMM d"), kg: w.weightKg }));
+  const trendRange = useRange(format(subDays(new Date(), 41), "yyyy-MM-dd"), today());
+  const latestKg = trendRange.data?.weights.at(-1)?.weightKg ?? (p?.weight_kg as number | undefined) ?? null;
+  const proj = projectGoal({
+    currentKg: latestKg,
+    targetKg: p?.target_weight_kg as number | undefined,
+    weights: (trendRange.data?.weights ?? []).map((w) => ({ date: w.date, kg: w.weightKg })),
+    plannedWeeklyRateKg: p?.weekly_rate_kg as number | undefined,
+  });
 
   return (
     <div>
@@ -86,6 +95,18 @@ export default function Progress() {
             <p className="mt-2 text-[11px] text-fg-subtle">BMI is a rough screening measure, not a diagnosis.</p>
           </div>
         </div>
+        {proj && (
+          <div className="flex items-center gap-4 rounded-[24px] bg-fg p-5 text-bg">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-bg/10"><Flag className="h-6 w-6" /></div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium opacity-70">Projected goal date</p>
+              <p className="text-2xl font-bold leading-tight">{format(parseISO(proj.etaDate), "MMM d, yyyy")}</p>
+              <p className="num mt-0.5 text-xs opacity-70">
+                {proj.method === "trend" ? "At your current pace" : "At your planned pace"} of {fmt(wShow(Math.abs(proj.weeklyRateKg)), 2)} {wu}/week · ~{Math.round(proj.weeksLeft)} weeks
+              </p>
+            </div>
+          </div>
+        )}
         {r.isLoading && <Skeleton className="h-64 w-full rounded-3xl" />}
         {s && (
           <>

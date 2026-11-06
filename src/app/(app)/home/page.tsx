@@ -5,19 +5,23 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight } from "lucide-react";
+import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight, Dumbbell, MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/misc";
 import { CalorieHero, MacroCard, WeekStrip } from "@/components/nutrition/visuals";
-import { QuantitySheet, loggableFromCandidate, type Loggable } from "@/components/food/quantity-sheet";
+import { QuantitySheet, loggableFromCandidate, mealForNow, type Loggable } from "@/components/food/quantity-sheet";
 import { EntrySheet } from "@/components/food/entry-sheet";
+import { SwipeRow } from "@/components/food/swipe-row";
+import { WeeklyRecap } from "@/components/nutrition/weekly-recap";
 import { totalsOf, useDaily, useDiary, useInvalidateDiary, useProfile } from "@/lib/client/hooks";
-import { logWater } from "@/lib/client/sync";
+import { logEntry, logWater } from "@/lib/client/sync";
 import { api, errorMessage } from "@/lib/client/api";
 import { cacheFoods } from "@/lib/client/offline-db";
-import { cn, fmt, today } from "@/lib/utils";
+import { cn, fmt, today, uuid } from "@/lib/utils";
 import type { DiaryEntry, FoodCandidate } from "@/lib/types";
 import type { Nutrients } from "@/lib/nutrition/nutrients";
+
+interface SavedMeal { id: string; name: string; energyKcal: number | null }
 
 interface WeeklyResponse {
   days: { date: string; entries: number }[];
@@ -42,9 +46,9 @@ export default function HomePage() {
   const recent = useQuery({
     queryKey: ["recent-foods"],
     queryFn: async () => {
-      const r = await api<{ personal: FoodCandidate[] }>("/api/foods/search?q=&external=0");
+      const r = await api<{ personal: FoodCandidate[]; meals?: SavedMeal[] }>("/api/foods/search?q=&external=0");
       cacheFoods(r.personal).catch(() => {});
-      return r.personal.slice(0, 10);
+      return { foods: r.personal.slice(0, 10), meals: r.meals ?? [] };
     },
   });
 
@@ -74,7 +78,47 @@ export default function HomePage() {
     }
     return n;
   }, [streakQ.data]);
-  const entries = [...diary.entries].sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+  const [busyMeal, setBusyMeal] = useState<string | null>(null);
+  const entries = [...diary.entries].filter((e) => !hidden.has(e.id)).sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
+
+  function deleteWithUndo(e: DiaryEntry) {
+    setHidden((h) => new Set(h).add(e.id));
+    const unhide = () => setHidden((h) => { const n = new Set(h); n.delete(e.id); return n; });
+    const timer = setTimeout(async () => {
+      try {
+        await api(`/api/diary/${e.id}`, { method: "DELETE" });
+        invalidate(e.logDate);
+      } catch (err) {
+        unhide();
+        toast.error(errorMessage(err));
+      }
+    }, 6000);
+    toast(`Deleted ${e.displayName}`, { duration: 6000, action: { label: "Undo", onClick: () => { clearTimeout(timer); unhide(); } } });
+  }
+
+  async function logAgain(e: DiaryEntry) {
+    try {
+      await api(`/api/diary/${e.id}/again`, { method: "POST", json: { date: today(), mealType: mealForNow(), clientId: uuid() } });
+      toast.success(`Logged ${e.displayName} again`);
+      invalidate(today());
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  async function logSavedMeal(m: SavedMeal) {
+    setBusyMeal(m.id);
+    try {
+      const r = await logEntry({ date, mealType: mealForNow(), ref: { kind: "meal", mealId: m.id }, quantity: 1, unit: "serving" }, null, m.name);
+      toast.success(r.queued ? "Saved offline — will sync" : `Logged ${m.name}`);
+      invalidate(date);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusyMeal(null);
+    }
+  }
 
   async function addWater(ml: number) {
     try {
@@ -113,7 +157,7 @@ export default function HomePage() {
         {daily.isLoading && diary.isLoading ? (
           <Skeleton className="h-40 w-full rounded-[28px]" />
         ) : (
-          <CalorieHero consumed={consumed} target={goals?.calorieTargetKcal ?? null} burned={daily.data?.activity.caloriesBurnedKcal} />
+          <CalorieHero consumed={consumed} target={daily.data?.targetKcal ?? goals?.calorieTargetKcal ?? null} burned={daily.data?.activity.caloriesBurnedKcal} burnedIncluded={daily.data?.activity.addExerciseToBudget} />
         )}
 
         <div className="grid grid-cols-3 gap-3">
@@ -140,6 +184,13 @@ export default function HomePage() {
               <p className="text-[12px] text-fg-muted">{x.l}{x.t ? ` · of ${fmt(x.t)}` : ""}</p>
             </div>
           ))}
+          <Link href={`/exercise?date=${date}`} className="tap flex w-40 shrink-0 items-center gap-3 rounded-[20px] border border-border/70 bg-card p-3.5 shadow-card" aria-label="Log exercise">
+            <Dumbbell className="h-6 w-6 shrink-0 text-protein" />
+            <div className="min-w-0">
+              <p className="num text-lg font-bold leading-tight">{fmt(daily.data?.activity.caloriesBurnedKcal ?? 0)}<span className="text-xs font-semibold text-fg-muted"> kcal</span></p>
+              <p className="text-[12px] text-fg-muted">{daily.data?.activity.workouts?.length ? `${daily.data.activity.workouts.length} workout${daily.data.activity.workouts.length > 1 ? "s" : ""}` : "Burned · add"}</p>
+            </div>
+          </Link>
           <div id="water" className="flex w-56 shrink-0 scroll-mt-20 items-center gap-3 rounded-[20px] border border-border/70 bg-card p-3.5 shadow-card">
             <Droplets className="h-6 w-6 shrink-0 text-water" />
             <div className="min-w-0 flex-1">
@@ -162,10 +213,15 @@ export default function HomePage() {
               <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-muted"><UtensilsCrossed className="h-5 w-5 text-fg-muted" /></div>
               <p className="font-semibold">You haven&apos;t logged any food</p>
               <p className="mx-auto mt-1 max-w-[240px] text-sm text-fg-muted">Start tracking by snapping a quick photo of your meal — tap the + button.</p>
+              <Link href={`/describe?date=${date}`} className="tap mt-4 inline-flex items-center gap-2 rounded-full bg-muted px-4 py-2 text-sm font-semibold"><MessageSquareText className="h-4 w-4" /> Or just describe it</Link>
             </div>
           ) : (
             <div className="space-y-3">
-              {entries.map((e) => <EntryCard key={e.id} e={e} onClick={() => setEdit(e)} />)}
+              {entries.map((e) => (
+                <SwipeRow key={e.id} disabled={e.pending} onDelete={() => deleteWithUndo(e)} onAgain={() => logAgain(e)}>
+                  <EntryCard e={e} onClick={() => setEdit(e)} />
+                </SwipeRow>
+              ))}
             </div>
           )}
         </section>
@@ -180,7 +236,7 @@ export default function HomePage() {
                   <button
                     key={s.productId}
                     onClick={async () => {
-                      const food = recent.data?.find((r) => r.productId === s.productId) ?? (await api<{ product: FoodCandidate }>(`/api/foods/${s.productId}`)).product;
+                      const food = recent.data?.foods.find((r) => r.productId === s.productId) ?? (await api<{ product: FoodCandidate }>(`/api/foods/${s.productId}`)).product;
                       setItem(loggableFromCandidate(food));
                     }}
                     className="tap w-44 shrink-0 rounded-2xl bg-bg/10 p-3 text-left"
@@ -195,11 +251,26 @@ export default function HomePage() {
           </section>
         )}
 
-        {recent.data && recent.data.length > 0 && (
+        {recent.data && recent.data.meals.length > 0 && (
+          <section>
+            <h2 className="mb-3 text-lg font-bold tracking-tight">Saved meals</h2>
+            <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
+              {recent.data.meals.map((m) => (
+                <button key={m.id} onClick={() => logSavedMeal(m)} disabled={busyMeal === m.id} className="tap flex shrink-0 items-center gap-2 rounded-full border border-border/70 bg-card py-2 pl-4 pr-2 shadow-card disabled:opacity-60" aria-label={`Log ${m.name}`}>
+                  <span className="max-w-40 truncate text-sm font-semibold">{m.name}</span>
+                  <span className="num text-xs text-fg-muted">{fmt(m.energyKcal)} kcal</span>
+                  <span className="grid h-7 w-7 place-items-center rounded-full bg-fg text-bg"><Plus className="h-4 w-4" /></span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {recent.data && recent.data.foods.length > 0 && (
           <section>
             <h2 className="mb-3 text-lg font-bold tracking-tight">Your frequent foods</h2>
             <div className="no-scrollbar -mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
-              {recent.data.map((c) => (
+              {recent.data.foods.map((c) => (
                 <button key={c.key} onClick={() => setItem(loggableFromCandidate(c))} className="tap w-36 shrink-0 overflow-hidden rounded-[22px] border border-border/70 bg-card text-left shadow-card">
                   <div className="relative h-20 bg-muted">
                     {c.imageUrl ? <Image src={c.imageUrl} alt="" fill sizes="144px" className="object-cover" unoptimized /> : <span className="grid h-full place-items-center text-2xl font-bold text-fg-subtle">{c.name.slice(0, 1)}</span>}
@@ -214,6 +285,8 @@ export default function HomePage() {
             </div>
           </section>
         )}
+
+        <WeeklyRecap end={date} />
 
         {weekly.data?.insights && weekly.data.insights.length > 0 && (
           <section className="rounded-[22px] border border-border/70 bg-card p-5 shadow-card">

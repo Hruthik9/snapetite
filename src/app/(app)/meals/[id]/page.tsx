@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info } from "lucide-react";
+import { AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info, Mic, MicOff, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
 import { Alert, Skeleton } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { HealthScoreBar } from "@/components/nutrition/visuals";
@@ -16,6 +16,7 @@ import { ItemsEditor, type EditableItem } from "@/components/food/items-editor";
 import { mealForNow } from "@/components/food/quantity-sheet";
 import { api, ApiClientError, errorMessage } from "@/lib/client/api";
 import { logEntry } from "@/lib/client/sync";
+import { useDictation } from "@/lib/client/use-dictation";
 import { useInvalidateDiary } from "@/lib/client/hooks";
 import { sumNutrients, scaleNutrients } from "@/lib/nutrition/engine";
 import { healthScore } from "@/lib/nutrition/health";
@@ -32,7 +33,17 @@ interface MealDetail {
 
 function MealLoader({ id }: { id: string }) {
   const q = useQuery({ queryKey: ["meal", id], queryFn: () => api<MealDetail>(`/api/meals/${id}`), staleTime: Infinity });
-  if (q.isError) return <div className="pt-safe px-5 pt-6"><Alert tone="danger">{errorMessage(q.error)}</Alert></div>;
+  if (q.isError)
+    return (
+      <div className="pt-safe space-y-4 px-5 pt-6">
+        <Link href="/home" aria-label="Back" className="tap -ml-2 grid h-11 w-11 place-items-center rounded-full"><ChevronLeft className="h-5 w-5" /></Link>
+        <Alert tone="danger" title="Couldn't open this meal">{errorMessage(q.error)}</Alert>
+        <div className="flex gap-2">
+          <Button onClick={() => q.refetch()} loading={q.isFetching}>Try again</Button>
+          <Button variant="secondary" asChild><Link href="/home">Go home</Link></Button>
+        </div>
+      </div>
+    );
   if (!q.data) return <div className="space-y-3"><Skeleton className="h-[42vh] w-full rounded-none" /><div className="space-y-3 px-5"><Skeleton className="h-24 w-full" /><Skeleton className="h-32 w-full" /></div></div>;
   return <MealResult id={id} d={q.data} />;
 }
@@ -55,6 +66,30 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
   const [resolving, setResolving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [meal, setMeal] = useState<MealType>(() => (sp.get("meal") as MealType) || mealForNow());
+  const [correction, setCorrection] = useState("");
+  const [refining, setRefining] = useState(false);
+  const [question, setQuestion] = useState(d.clarifyingQuestion);
+  const dict = useDictation(setCorrection);
+
+  async function refine() {
+    if (correction.trim().length < 2) return;
+    dict.stop();
+    setRefining(true);
+    try {
+      const r = await api<{ items: Omit<EditableItem, "key">[]; clarifyingQuestion: string | null; name: string }>(`/api/meals/${id}/refine`, {
+        method: "POST",
+        json: { correction: correction.trim(), name, items: items.map((i) => ({ name: i.name, ref: i.ref, quantity: i.quantity, unit: i.unit, preparation: i.preparation ?? null, confidence: i.confidence ?? null })) },
+      });
+      setItems(r.items.map((i) => ({ ...i, key: uuid() })));
+      setQuestion(r.clarifyingQuestion);
+      setCorrection("");
+      toast.success("Updated");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setRefining(false);
+    }
+  }
   const date = sp.get("date") || today();
   const onTotals = useCallback((_n: Nutrients, r: boolean) => setResolving(r), []);
 
@@ -142,7 +177,11 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
         {(d.lowConfidence || d.portionConfidence === "low") && (
           <Alert tone="warn"><span className="flex gap-2"><AlertTriangle className="h-4 w-4 shrink-0" />Low confidence in portion sizes{d.referenceObject ? "" : " — no reference object was visible"}. Tap Fix results to adjust.</span></Alert>
         )}
-        {d.clarifyingQuestion && <Alert tone="info"><span className="flex gap-2"><HelpCircle className="h-4 w-4 shrink-0" />{d.clarifyingQuestion}</span></Alert>}
+        {question && (
+          <button onClick={() => setFixOpen(true)} className="block w-full text-left">
+            <Alert tone="info"><span className="flex gap-2"><HelpCircle className="h-4 w-4 shrink-0" /><span>{question} <span className="font-semibold underline underline-offset-2">Answer</span></span></span></Alert>
+          </button>
+        )}
         {unresolved.length > 0 && <Alert tone="warn">{unresolved.length} item{unresolved.length > 1 ? "s have" : " has"} no nutrition match yet and {unresolved.length > 1 ? "are" : "is"} excluded from totals.</Alert>}
 
         <section>
@@ -180,7 +219,27 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
         </div>
       </div>
 
-      <Sheet open={fixOpen} onOpenChange={setFixOpen} title="Fix results" description="Adjust amounts, swap matches, or add what the photo missed.">
+      <Sheet open={fixOpen} onOpenChange={setFixOpen} title="Fix results" description="Tell AI what's off, or edit items directly.">
+        <div className="mb-5 rounded-[22px] border border-border bg-muted/50 p-3">
+          <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Wand2 className="h-4 w-4" /> Fix with AI</p>
+          {question && <p className="mb-2 text-xs text-fg-muted">{question}</p>}
+          <div className="relative">
+            <Textarea
+              aria-label="Describe the correction"
+              value={correction}
+              onChange={(e) => setCorrection(e.target.value)}
+              placeholder="e.g. it was 2 eggs, not 3, and there was no butter"
+              className="min-h-20 pr-12 text-[15px]"
+              maxLength={500}
+            />
+            {dict.supported && (
+              <button type="button" onClick={dict.toggle} aria-label={dict.listening ? "Stop dictation" : "Dictate correction"} className={cn("tap absolute bottom-2.5 right-2.5 grid h-9 w-9 place-items-center rounded-full", dict.listening ? "bg-danger text-white" : "bg-fg text-bg")}>
+                {dict.listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+              </button>
+            )}
+          </div>
+          <Button className="mt-2 w-full" onClick={refine} loading={refining} disabled={correction.trim().length < 2 || resolving}>Apply correction</Button>
+        </div>
         <ItemsEditor items={items} onChange={setItems} estimated onTotals={onTotals} />
         <Button size="lg" className="mt-4 w-full" onClick={() => setFixOpen(false)} disabled={resolving}>{resolving ? "Recalculating…" : "Update"}</Button>
       </Sheet>

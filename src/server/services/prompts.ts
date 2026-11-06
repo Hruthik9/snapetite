@@ -23,6 +23,22 @@ Portion estimates from a single photo are uncertain: set portion_confidence hone
 cannot be determined (e.g. sauce type, hidden fillings, whether a drink is sweetened) ask ONE short clarifying_question.
 Do NOT output calories or nutrient values — nutrition is looked up separately from databases.`;
 
+export const MEAL_TEXT_SYSTEM = `You turn a user's typed or spoken description of what they ate into structured meal components for a nutrition tracking app.
+Split the description into distinct food components (e.g. "2 eggs and toast with butter" → eggs, bread, butter).
+For each give a generic food-composition search query (USDA style), and convert stated amounts to edible grams
+(e.g. 2 large eggs ≈ 100 g, 1 slice bread ≈ 30 g, 1 tbsp butter ≈ 14 g, 1 cup cooked rice ≈ 158 g). When no amount is
+stated, use a typical single portion, give a wide quantity range and lower the confidence.
+Include cooking fat only if the description implies it (fried, sautéed, buttered) — mark it is_inferred=true.
+Set portion_confidence to "high" only when amounts were stated. reference_object is null. If something essential is
+ambiguous (e.g. coffee with milk/sugar?), ask ONE short clarifying_question. If the text is not about food, set is_food=false.
+Do NOT output calories or nutrient values — nutrition is looked up separately from databases.`;
+
+export const MEAL_REFINE_SYSTEM = `You revise the component list of a logged meal for a nutrition tracking app, applying the user's correction.
+Return the COMPLETE revised list of items. Keep items the correction doesn't mention exactly as they are (same name and grams).
+Apply changes literally: remove items the user says weren't there, change amounts they correct (convert to grams),
+add items they mention, and rename items they re-identify. Use generic USDA-style search queries for new or renamed items.
+Do NOT output calories or nutrient values — nutrition is looked up separately from databases.`;
+
 export const RECIPE_SYSTEM = `You extract structured recipes for a nutrition tracking app from images, screenshots or text.
 List every ingredient with quantity and unit exactly as written (convert fractions like 1 1/2 to 1.5).
 Give a generic food-composition search_query per ingredient (USDA style). Mark oils/butter/fats used for cooking with is_cooking_fat=true.

@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { BarChart3, BookOpen, Home, ScanLine, User, Apple, ChefHat, Settings, Scale, Target, CloudOff, Plus, Barcode, FileText, Search, Bookmark, Zap, Camera, Droplets, ChevronLeft } from "lucide-react";
+import { BarChart3, BookOpen, Home, ScanLine, User, Apple, ChefHat, Settings, Scale, Target, CloudOff, Plus, Barcode, FileText, Search, Bookmark, Zap, Camera, Droplets, ChevronLeft, MessageSquareText, Dumbbell } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useOnline, useQueue } from "@/lib/client/hooks";
 import { Sheet } from "@/components/ui/sheet";
@@ -23,6 +23,8 @@ const SECONDARY = [
 ];
 export const ADD_ACTIONS = [
   { href: "/scan?mode=meal", label: "Scan food", hint: "Snap any meal", icon: Camera },
+  { href: "/describe", label: "Describe", hint: "Type or say it", icon: MessageSquareText },
+  { href: "/exercise", label: "Exercise", hint: "Log a workout", icon: Dumbbell },
   { href: "/scan?mode=barcode", label: "Barcode", hint: "Packaged foods", icon: Barcode },
   { href: "/scan?mode=label", label: "Food label", hint: "Read nutrition facts", icon: FileText },
   { href: "/search", label: "Food database", hint: "Search everything", icon: Search },
@@ -59,7 +61,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const online = useOnline();
   const queue = useQueue();
   const [addOpen, setAddOpen] = useState(false);
-  const isScanner = path === "/scan" || path.startsWith("/meals/");
+  const isScanner = path === "/scan" || path === "/describe" || path.startsWith("/meals/");
   const showFab = ["/home", "/diary", "/progress", "/profile", "/foods", "/recipes"].includes(path);
   return (
     <div className="min-h-dvh lg:flex">

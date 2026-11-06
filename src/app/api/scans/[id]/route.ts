@@ -8,7 +8,7 @@ export const GET = route<{ id: string }>(
     const id = z.string().uuid().parse(params.id);
     const { data, error } = await supabase
       .from("scan_history")
-      .select("id, mode, status, result, error, provider, model, latency_ms, created_at, completed_at, image_id, food_images(storage_path)")
+      .select("id, mode, status, result, error, provider, model, latency_ms, created_at, completed_at, image_id, food_images!scan_history_image_owner_fk(storage_path)")
       .eq("id", id)
       .maybeSingle();
     if (error) dbError(error);

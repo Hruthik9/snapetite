@@ -11,6 +11,7 @@ import {
   sanitizeLabel,
   sanitizeMeal,
   type LabelExtraction,
+  type MealRecognition,
   type RecipeExtraction,
 } from "../ai/schemas";
 import { ApiError, dbError } from "../http";
@@ -21,7 +22,7 @@ import { usdaFood, usdaSearch } from "../lookup/usda";
 import { findByFingerprint } from "./food-library";
 import { lookupBarcode, rankCandidates } from "./nutrition-lookup";
 import { resolveRef } from "./diary";
-import { LABEL_SYSTEM, MEAL_SYSTEM, PRODUCT_SYSTEM, RECIPE_SYSTEM } from "./prompts";
+import { LABEL_SYSTEM, MEAL_REFINE_SYSTEM, MEAL_SYSTEM, MEAL_TEXT_SYSTEM, PRODUCT_SYSTEM, RECIPE_SYSTEM } from "./prompts";
 import type { PreparedImage } from "../images";
 import { checkEnergy, computeForQuantity, computeRecipe, scaleNutrients, sumNutrients, UnitConversionError, type FoodBasis } from "@/lib/nutrition/engine";
 import { emptyNutrients, hasCore, normalizeNutrients, NUTRIENT_KEYS, type Nutrients } from "@/lib/nutrition/nutrients";
@@ -362,17 +363,29 @@ export async function analyzeMeal(supabase: SupabaseClient, img: PreparedImage, 
   if (!meal.is_food || meal.items.length === 0) {
     return { meta, result: { notFood: true, recognition: meal } };
   }
-  const matches = await Promise.all(meal.items.map((i) => matchGeneric(i.search_query)));
+  return buildMealResult(supabase, meal, meta, { imageId, scanId });
+}
+
+/** Match recognized components to USDA, compute with the engine, persist the meal. */
+async function buildMealResult(
+  supabase: SupabaseClient,
+  meal: MealRecognition,
+  meta: { provider: string; model: string; latencyMs: number },
+  at: { imageId?: string | null; scanId?: string | null; mealId?: string; keepRefs?: Map<string, FoodRef> },
+) {
+  const matches = await Promise.all(
+    meal.items.map((i) => (at.keepRefs?.has(i.name.trim().toLowerCase()) ? Promise.resolve(null) : matchGeneric(i.search_query))),
+  );
   const inputs: ItemInput[] = meal.items.map((i, idx) => ({
     name: i.name,
-    ref: matches[idx] ? { kind: "usda", fdcId: matches[idx]!.sourceRecordId! } : null,
+    ref: at.keepRefs?.get(i.name.trim().toLowerCase()) ?? (matches[idx] ? { kind: "usda", fdcId: matches[idx]!.sourceRecordId! } : null),
     quantity: Math.round(i.estimated_quantity_g),
     unit: "g",
     preparation: i.preparation,
     confidence: i.confidence,
   }));
   const resolved = await resolveItems(supabase, inputs, true);
-  const mealId = await persistMeal(supabase, { name: meal.meal_name, imageId, scanId, items: resolved, isSaved: false });
+  const mealId = await persistMeal(supabase, { mealId: at.mealId, name: meal.meal_name, imageId: at.imageId, scanId: at.scanId, items: resolved, isSaved: false });
   return {
     meta,
     result: {
@@ -383,6 +396,48 @@ export async function analyzeMeal(supabase: SupabaseClient, img: PreparedImage, 
       lowConfidence: meal.portion_confidence === "low" || meal.items.some((i) => i.confidence < 0.5),
     },
   };
+}
+
+/** "Describe your meal" — typed or dictated text instead of a photo. Same pipeline after recognition. */
+export async function analyzeMealText(supabase: SupabaseClient, description: string, scanId: string) {
+  const ai = getAIProvider();
+  const res = await ai.generateStructured({
+    system: MEAL_TEXT_SYSTEM,
+    prompt: `Meal description: ${description.slice(0, 1000)}`,
+    schema: MealRecognitionSchema,
+    schemaName: "meal_recognition",
+  });
+  const meal = sanitizeMeal(res.data);
+  const meta = { provider: res.provider, model: res.model, latencyMs: res.latencyMs };
+  if (!meal.is_food || meal.items.length === 0) return { meta, result: { notFood: true, recognition: meal } };
+  return buildMealResult(supabase, meal, meta, { scanId });
+}
+
+/**
+ * "Fix with AI" — apply a natural-language correction to an existing meal's items.
+ * Items the correction leaves alone keep their (possibly user-chosen) food match.
+ */
+export async function refineMeal(
+  supabase: SupabaseClient,
+  mealId: string,
+  current: { name: string; quantity: number; unit: string; preparation?: string | null; ref?: FoodRef | null }[],
+  correction: string,
+  mealName: string,
+) {
+  const ai = getAIProvider();
+  const listing = current.map((i) => `- ${i.name}: ${i.quantity} ${i.unit}${i.preparation ? ` (${i.preparation})` : ""}`).join("\n");
+  const res = await ai.generateStructured({
+    system: MEAL_REFINE_SYSTEM,
+    prompt: `Meal: ${mealName}\nCurrent items:\n${listing}\n\nUser correction: ${correction.slice(0, 500)}`,
+    schema: MealRecognitionSchema,
+    schemaName: "meal_recognition",
+  });
+  const meal = sanitizeMeal(res.data);
+  if (!meal.is_food || meal.items.length === 0) throw new ApiError(422, "empty_meal", "That correction left no food items — try rephrasing.");
+  const keepRefs = new Map<string, FoodRef>();
+  for (const i of current) if (i.ref) keepRefs.set(i.name.trim().toLowerCase(), i.ref);
+  const meta = { provider: res.provider, model: res.model, latencyMs: res.latencyMs };
+  return buildMealResult(supabase, meal, meta, { mealId, keepRefs });
 }
 
 export async function persistMeal(

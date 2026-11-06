@@ -102,8 +102,17 @@ export default function ScanJobPage({ params }: { params: Promise<{ id: string }
     <div>
       <PageHeader title={title} back={data?.mode === "recipe" ? "/recipes/new" : "/scan"} />
       <div className="space-y-4 px-5">
-        {job.isError && <Alert tone="danger">{errorMessage(job.error)}</Alert>}
-        {(!data || data.status === "processing" || data.status === "pending" || (data.status === "completed" && data.mode === "meal" && (data.result as { mealId?: string })?.mealId)) && (
+        {job.isError && (
+          <Card><CardContent className="space-y-3 text-center">
+            <p className="text-lg font-semibold">Analysis didn&apos;t finish</p>
+            <p className="text-sm text-fg-muted">{errorMessage(job.error)}</p>
+            <div className="flex justify-center gap-2">
+              <Button asChild><Link href={retryHref}><RotateCcw className="h-4 w-4" /> Try again</Link></Button>
+              <Button variant="secondary" asChild><Link href={`/foods/new${barcode ? `?barcode=${barcode}` : ""}`}>Enter manually</Link></Button>
+            </div>
+          </CardContent></Card>
+        )}
+        {!job.isError && (!data || data.status === "processing" || data.status === "pending" || (data.status === "completed" && data.mode === "meal" && (data.result as { mealId?: string })?.mealId)) && (
           <Processing mode={data?.mode ?? "product"} imageUrl={data?.imageUrl ?? null} />
         )}
         {data?.status === "failed" && (

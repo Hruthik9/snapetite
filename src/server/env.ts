@@ -8,7 +8,7 @@ const schema = z.object({
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_MODEL: z.string().default("gpt-5-mini"),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().default("gemini-3.1-flash-lite"),
   USDA_API_KEY: z.string().default("DEMO_KEY"),
   GOOGLE_VISION_API_KEY: z.string().optional(),
   OFF_USER_AGENT: z.string().default("Snapetite/1.0 (contact@example.com)"),

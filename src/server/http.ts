@@ -55,7 +55,9 @@ export function dbError(e: { message: string; code?: string; details?: string | 
   if (e.code === "23503") throw new ApiError(400, "invalid_reference", "Referenced item does not exist");
   if (e.code === "42501") throw new ApiError(403, "forbidden", "Not allowed");
   if (e.code === "23514") throw new ApiError(400, "invalid_value", "A value is out of range");
-  throw new ApiError(500, "db_error", fallback, { message: e.message });
+  // keep the PostgREST/Postgres reason in the server logs (Vercel → Logs) — it never reaches the client
+  log("error", "db_error", { code: e.code, message: e.message, details: e.details ?? null });
+  throw new ApiError(500, "db_error", fallback);
 }
 
 export async function rateLimit(supabase: SupabaseClient, rl: RateLimit) {

@@ -22,7 +22,7 @@ export const GET = route(
     if (format === "csv") {
       const { data } = await supabase
         .from("food_logs")
-        .select("log_date, meal_type, display_name, brand, quantity, unit, quantity_g, food_log_nutrition_snapshots(*)")
+        .select("log_date, meal_type, display_name, brand, quantity, unit, quantity_g, food_log_nutrition_snapshots!flns_owner_fk(*)")
         .order("log_date")
         .limit(50000);
       const header = ["date", "meal", "food", "brand", "quantity", "unit", "grams", "source", "verification", ...NUTRIENT_KEYS];

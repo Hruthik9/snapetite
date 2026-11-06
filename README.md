@@ -21,6 +21,7 @@ Next.js 16 (App Router, strict TypeScript) · Tailwind v4 · Supabase (Postgres,
 | **Calculation engine** | `src/lib/nutrition/engine.ts` | Deterministic TypeScript, never AI. Supports g, kg, mg, oz, lb, ml, l, cup, tbsp, tsp, fl oz, piece, slice, scoop, serving and package. Never converts volume↔mass without a food-specific density or portion. Unknown nutrients stay `null`, never 0. Has calorie-vs-macro QC (Atwater 4/4/9/7 with fiber and label-rounding tolerance). |
 | **Source hierarchy** | `src/server/services/nutrition-lookup.ts` | 1) your verified label → 2) manufacturer → 3) USDA → 4) Open Food Facts → 5) other → 6) AI estimate. Records are never merged. Conflicts are shown per 100 g so you can pick one. |
 | **AI** | `src/server/ai/*` | Recognition and transcription only. Outputs are strict JSON Schema, validated with Zod. Meal and recipe schemas contain no nutrient fields: each component is matched to a USDA record and computed by the engine. Unmatched items stay unknown until you pick a match. |
+| **AI failover** | `src/server/ai/index.ts` | With both keys set, `AI_PROVIDER` is the primary and the other provider is an automatic fallback on quota/auth/5xx/timeout/invalid-output errors (never on refusals). Gemini also retries without the native schema if a model rejects it. |
 | **Background jobs** | `src/server/jobs.ts` | Image scans return `202 + scanId`. Work continues after the response (`after()` / Vercel `waitUntil`), the result is persisted in `scan_history`, and the client polls `/api/scans/:id`. |
 | **Security** | `supabase/migrations/*_security_functions.sql` | Forced RLS on every private table. Composite `(id, user_id)` foreign keys, so a row can't point at another user's data even outside RLS. Private storage bucket with per-user folders and signed URLs. Per-user rate limiting in Postgres. EXIF/GPS stripped from photos. Images are validated by magic bytes. Recipe URL import is SSRF-guarded. |
 | **Offline** | `public/sw.js`, `src/lib/client/{offline-db,sync}.ts` | The service worker keeps the app shell loadable. Every log is written to IndexedDB *first*, then sent. It is idempotent by `clientId` (unique in the DB), so replays never duplicate. Sync runs on online, focus, a 30-second interval and Background Sync where supported. |
@@ -37,6 +38,9 @@ Key patterns:
 - Photo-first meal result: servings stepper, a deterministic **health score** (`src/lib/nutrition/health.ts`), "Fix results" and "Done".
 - One-question-per-screen onboarding that ends with a "your plan is ready" screen.
 - Weight and BMI cards on Progress.
+- **Describe your meal** (`/describe`): type or dictate (Web Speech API) → same AI → USDA → engine pipeline.
+- **Fix with AI**: natural-language corrections on a meal result ("2 eggs not 3, no butter"); items you didn't mention keep their match.
+- **Exercise** (`/exercise`): MET × weight × time estimate (or your watch's number), with an opt-in "add burned calories to my budget".
 
 ### Screens (all wired to real APIs)
 Landing · Sign up · Login · Reset password · Onboarding · Home dashboard (ring, macros, fiber/sugar/sodium, water, meals, quick add, macro coach, insights) · Scanner (Barcode / Product / Label / Meal, torch, camera switch, upload, manual barcode) · Barcode result · Product identification · Nutrition-label confirmation · Product details (+ version history/revert) · Edit product · My Foods · Meal recognition + ingredient editor · Recipe analyzer (photo / URL / text / manual) · Recipe details/edit · Food search (+ quick add) · Diary day / week / month · Progress analytics · Weight & measurements · Goals · Profile · Settings (theme, units, export, delete account, password) · Install guide · Privacy · Offline.
@@ -99,5 +103,5 @@ public/sw.js            service worker
 
 - Photo portion sizes are **estimates**. The UI says so, shows a range per item, and asks for a reference object or correction when confidence is low.
 - iOS PWAs have no Background Sync. The app syncs on launch, on focus and when back online instead.
-- Apple Health can't be read from a web app. The `activity_logs` table and manual "calories burned" are in place for a future native bridge. Activity is shown separately and never added to the calorie budget.
+- Apple Health can't be read from a web app. Workouts are logged manually on `/exercise`. Burned calories are added to the budget only if you turn that on.
 - HEIC uploads depend on the server's `sharp`/libheif build. iOS Safari usually converts to JPEG on upload, and the in-app camera always sends JPEG.

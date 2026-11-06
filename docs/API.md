@@ -75,3 +75,14 @@ A `FoodRef` is one of `{kind:"product",productId}`, `{kind:"usda",fdcId}`, `{kin
 | `POST /api/images` | Upload a product photo to the private bucket |
 | `GET /api/account/export?format=json\|csv` · `DELETE /api/account {confirm:"DELETE"}` | |
 | `GET /api/health` | No auth. Shows which integrations are configured (booleans only). |
+
+
+## Added in v1.1
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | `/api/scan/meal-text` | `{ description }` | 202 + `scanId`; poll `/api/scans/:id` like a photo meal scan |
+| POST | `/api/meals/:id/refine` | `{ correction, name, items[] }` | Synchronous; returns `{ items, clarifyingQuestion, name }` and persists the meal |
+| POST | `/api/activity/workout` | `{ date, activity, intensity, durationMin, caloriesBurnedKcal? }` | Estimates kcal from latest weight; 422 `needs_weight` if unknown |
+| DELETE | `/api/activity/workout?id=` | | |
+| PATCH | `/api/preferences` | `{ addExerciseToBudget }` | `/api/analytics/daily` then returns `targetKcal` including burned calories |

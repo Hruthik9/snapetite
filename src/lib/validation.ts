@@ -165,4 +165,5 @@ export const preferencesInput = z.object({
   showMicros: z.boolean().optional(),
   insightsEnabled: z.boolean().optional(),
   waterGoalMl: z.number().int().min(250).max(10000).optional(),
+  addExerciseToBudget: z.boolean().optional(),
 });
