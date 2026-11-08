@@ -497,3 +497,37 @@ test("quick add logs fiber", async ({ page }) => {
   await page.getByRole("button", { name: "Log", exact: true }).click();
   await expect.poll(() => (calls.find((c) => c.url === "/api/diary/log")?.body as { quickAdd?: { nutrients: Record<string, number> } } | undefined)?.quickAdd?.nutrients).toMatchObject({ energy_kcal: 200, fiber_g: 7 });
 });
+
+test("plan: realistic maintenance, tracker override, editable targets saved", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  await page.goto("/goals");
+  const m = page.getByRole("region", { name: "Maintenance calories" });
+  // 28 y, 178 cm, 80 kg, "moderate" → some walking (×1.3) + 4×60 min moderate ≈ 2,494 (old formula said ~2,755)
+  await expect(m.getByText("2,494")).toBeVisible();
+  await expect(m.getByText(/Mifflin-St Jeor/)).toBeVisible();
+  // body fat switches the equation
+  await page.getByLabel("Body fat % (optional)").fill("15");
+  await expect(m.getByText(/Katch-McArdle/)).toBeVisible();
+  await page.getByLabel("Body fat % (optional)").fill("");
+  // use the wearable number
+  await m.getByRole("tab", { name: "My tracker" }).click();
+  await page.getByLabel(/Average daily burn from your tracker/).fill("2450");
+  await expect(m.getByText("2,450")).toBeVisible();
+  const goal = page.getByRole("region", { name: "Goal" });
+  await expect(goal.getByText("1,900")).toBeVisible(); // 2450 − 0.5 kg/wk (550 kcal)
+  await goal.getByRole("button", { name: "Use" }).click();
+  await expect(page.getByLabel("Calories (kcal)")).toHaveValue("1900");
+  // manual edit of a macro is allowed
+  await page.getByLabel(/Protein g/).fill("170");
+  await page.getByRole("button", { name: "Save plan" }).click();
+  await expect(page.getByText("Plan saved")).toBeVisible();
+  const prof = calls.find((c) => c.url === "/api/profile" && c.method === "PATCH")!.body as Record<string, unknown>;
+  expect(prof).toMatchObject({ maintenanceMethod: "manual", maintenanceKcal: 2450, goalType: "lose", weeklyRateKg: -0.5, dailyMovement: "light", workoutsPerWeek: 4 });
+  const g = calls.find((c) => c.url === "/api/goals" && c.method === "POST")!.body as Record<string, unknown>;
+  expect(g).toMatchObject({ calorieTargetKcal: 1900, proteinG: 170, method: "custom" });
+  // adaptive explains what's missing
+  await m.getByRole("tab", { name: "From logs" }).click();
+  await expect(m.getByText("Not enough data yet")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/16-plan.png", fullPage: true });
+});

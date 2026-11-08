@@ -157,6 +157,13 @@ export const profileInput = z.object({
   goalType: z.enum(["lose", "maintain", "gain", "custom"]).nullish(),
   targetWeightKg: z.number().min(25).max(400).nullish(),
   weeklyRateKg: z.number().min(-1).max(0.5).nullish(),
+  bodyFatPct: z.number().min(3).max(60).nullish(),
+  dailyMovement: z.enum(["sedentary", "light", "active", "very_active"]).nullish(),
+  workoutsPerWeek: z.number().int().min(0).max(14).nullish(),
+  workoutMinutes: z.number().int().min(0).max(240).nullish(),
+  workoutIntensity: z.enum(["light", "moderate", "hard"]).nullish(),
+  maintenanceMethod: z.enum(["calculated", "manual", "adaptive"]).nullish(),
+  maintenanceKcal: z.number().min(1000).max(6000).nullish(),
   timezone: z.string().max(60).optional(),
   completeOnboarding: z.boolean().optional(),
 });

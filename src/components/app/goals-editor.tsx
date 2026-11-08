@@ -7,23 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { api, errorMessage } from "@/lib/client/api";
-import { calculateGoals, macroEnergySplit, ageFromBirthDate, type GoalInput, type GoalResult } from "@/lib/nutrition/goals";
+import { calculateGoals, goalInputFromProfile, macroEnergySplit, type GoalInput, type GoalResult } from "@/lib/nutrition/goals";
 import { fmt } from "@/lib/utils";
 
 export interface GoalValues { calorieTargetKcal: number; proteinG: number; carbsG: number; fatG: number; fiberG: number | null; sodiumMg: number | null }
 
 export function profileToGoalInput(p: Record<string, unknown> | null | undefined): GoalInput | null {
-  if (!p?.sex || !p.birth_date || !p.height_cm || !p.weight_kg || !p.activity_level) return null;
-  return {
-    sex: p.sex as GoalInput["sex"],
-    ageYears: ageFromBirthDate(p.birth_date as string),
-    heightCm: p.height_cm as number,
-    weightKg: p.weight_kg as number,
-    activity: p.activity_level as GoalInput["activity"],
-    goal: (p.goal_type as GoalInput["goal"]) ?? "maintain",
-    weeklyRateKg: (p.weekly_rate_kg as number) ?? undefined,
-    targetWeightKg: (p.target_weight_kg as number) ?? null,
-  };
+  return goalInputFromProfile(p);
 }
 
 export function GoalsEditor({ input, current, onSaved, submitLabel = "Save targets" }: { input: GoalInput | null; current?: Partial<GoalValues> | null; onSaved?: () => void; submitLabel?: string }) {
@@ -72,7 +62,7 @@ export function GoalsEditor({ input, current, onSaved, submitLabel = "Save targe
             <div className="rounded-2xl bg-accent-soft py-2 text-accent"><p className="font-bold">{fmt(suggested.calorieTargetKcal)}</p><p className="text-[11px]">Target</p></div>
           </div>
           {suggested.notes.map((x) => <p key={x} className="text-xs text-warn">{x}</p>)}
-          <p className="text-[11px] text-fg-subtle">Mifflin-St Jeor equation × activity factor. An estimate for general tracking — not a medical prescription. Talk to a professional for medical nutrition needs.</p>
+          <p className="text-[11px] text-fg-subtle">{suggested.equation === "katch_mcardle" ? "Katch-McArdle" : "Mifflin-St Jeor"} resting burn + daily movement + workouts. An estimate for general tracking — fine-tune it anytime in Your plan.</p>
         </CardContent></Card>
       )}
       <Card><CardContent className="space-y-4">

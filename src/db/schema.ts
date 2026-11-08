@@ -92,6 +92,14 @@ export const userProfiles = pgTable("user_profiles", {
   activityLevel: activityEnum("activity_level"),
   goalType: goalEnum("goal_type"),
   targetWeightKg: doublePrecision("target_weight_kg"),
+  /** energy model detail (see lib/nutrition/goals.ts); null = derive from activity_level */
+  bodyFatPct: doublePrecision("body_fat_pct"),
+  dailyMovement: text("daily_movement"),
+  workoutsPerWeek: integer("workouts_per_week"),
+  workoutMinutes: integer("workout_minutes"),
+  workoutIntensity: text("workout_intensity"),
+  maintenanceMethod: text("maintenance_method"), // calculated | manual | adaptive
+  maintenanceKcal: doublePrecision("maintenance_kcal"), // used when method is manual/adaptive
   weeklyRateKg: doublePrecision("weekly_rate_kg"),
   timezone: text("timezone").notNull().default("UTC"),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),

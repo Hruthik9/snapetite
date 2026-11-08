@@ -38,8 +38,11 @@ describe("goals", () => {
   });
   it("produces a deficit for fat loss and consistent macros", () => {
     const g = calculateGoals({ sex: "male", ageYears: 30, heightCm: 180, weightKg: 80, activity: "moderate", goal: "lose", weeklyRateKg: -0.5 });
-    expect(g.tdeeKcal).toBe(Math.round(1780 * 1.55));
-    expect(g.calorieTargetKcal).toBe(Math.round((1780 * 1.55 - 550) / 10) * 10);
+    // moderate = some walking (×1.3) + 4 × 60 min moderate (net 4 METs)
+    const tdee = 1780 * 1.3 + (4 * 80 * 1 * 4) / 7;
+    expect(g.tdeeKcal).toBe(Math.round(tdee));
+    expect(g.equation).toBe("mifflin_st_jeor");
+    expect(g.calorieTargetKcal).toBe(Math.round((tdee - 550) / 10) * 10);
     const macroKcal = g.proteinG * 4 + g.carbsG * 4 + g.fatG * 9;
     expect(Math.abs(macroKcal - g.calorieTargetKcal)).toBeLessThan(20);
   });
@@ -112,5 +115,50 @@ describe("goal projection", () => {
   it("returns null without a target or a usable pace", () => {
     expect(projectGoal({ currentKg: 80, targetKg: null, weights: pts })).toBeNull();
     expect(projectGoal({ currentKg: 80, targetKg: 75, weights: [], plannedWeeklyRateKg: 0 })).toBeNull();
+  });
+});
+
+import { estimateMaintenance, katchMcArdle } from "./goals";
+import { adaptiveMaintenance } from "./adaptive";
+describe("maintenance model", () => {
+  const base = { sex: "male" as const, ageYears: 28, heightCm: 178, weightKg: 80, goal: "maintain" as const };
+  it("lands near wearable numbers for a lifter who walks a bit (not the old ~3,000)", () => {
+    const old = (10 * 80 + 6.25 * 178 - 5 * 28 + 5) * 1.725; // classic "very active" multiplier
+    const g = calculateGoals({ ...base, activity: "active", movement: "light", workoutsPerWeek: 4, workoutMinutes: 60, workoutIntensity: "moderate" });
+    expect(old).toBeGreaterThan(3000);
+    expect(g.tdeeKcal).toBeGreaterThan(2350);
+    expect(g.tdeeKcal).toBeLessThan(2600);
+    expect(g.breakdown.bmr + g.breakdown.movement + g.breakdown.workouts).toBeCloseTo(g.tdeeKcal, -1);
+  });
+  it("uses Katch-McArdle when body fat is known", () => {
+    expect(katchMcArdle(80, 15)).toBeCloseTo(370 + 21.6 * 68, 6);
+    expect(estimateMaintenance({ ...base, activity: "sedentary", bodyFatPct: 15 }).equation).toBe("katch_mcardle");
+    expect(estimateMaintenance({ ...base, activity: "sedentary", bodyFatPct: 90 }).equation).toBe("mifflin_st_jeor");
+  });
+  it("a measured maintenance overrides the formula; the goal still applies", () => {
+    const g = calculateGoals({ ...base, activity: "very_active", goal: "lose", weeklyRateKg: -0.5, maintenanceOverrideKcal: 2450 });
+    expect(g.tdeeKcal).toBe(2450);
+    expect(g.breakdown.override).toBe(2450);
+    expect(g.calorieTargetKcal).toBe(1900); // 2450 − 550
+  });
+});
+
+describe("adaptive maintenance", () => {
+  const day = (i: number, kcal: number | null, entries = 3) => ({ date: `2026-10-${String(i + 1).padStart(2, "0")}`, entries, kcal });
+  const w = (i: number, kg: number) => ({ date: `2026-10-${String(i + 1).padStart(2, "0")}`, kg });
+  it("adds back the energy of the weight trend", () => {
+    const days = Array.from({ length: 21 }, (_, i) => day(i, 2300));
+    const weights = [0, 7, 14, 21].map((d, i) => w(d, 80 - i * 0.25)); // −0.25 kg/week
+    const r = adaptiveMaintenance({ days, weights });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.kcal).toBe(Math.round((2300 + (0.25 * 7700) / 7) / 10) * 10); // 2580
+      expect(r.weeklyChangeKg).toBeCloseTo(-0.25, 2);
+      expect(r.confidence).toBe("medium");
+    }
+  });
+  it("explains what's missing and ignores near-empty days", () => {
+    const r = adaptiveMaintenance({ days: [...Array.from({ length: 6 }, (_, i) => day(i, 2200)), day(7, 150), day(8, null, 0)], weights: [w(0, 80)] });
+    expect(r).toMatchObject({ ok: false, reason: "not_enough_logged_days", loggedDays: 6, needDays: 4, needWeighIns: 2 });
   });
 });

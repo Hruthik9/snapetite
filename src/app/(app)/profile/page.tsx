@@ -12,7 +12,7 @@ import { db } from "@/lib/client/offline-db";
 import { fmt } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/goals", icon: Target, label: "Nutrition goals" },
+  { href: "/goals", icon: Target, label: "Your plan · calories & macros" },
   { href: "/foods", icon: Apple, label: "My Foods" },
   { href: "/recipes", icon: ChefHat, label: "Recipes" },
   { href: "/progress/weight", icon: Scale, label: "Weight & measurements" },

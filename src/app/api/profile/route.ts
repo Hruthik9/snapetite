@@ -1,4 +1,4 @@
-import { LIMITS, dbError, parseJson, route } from "@/server/http";
+import { ApiError, LIMITS, dbError, parseJson, route } from "@/server/http";
 import { profileInput } from "@/lib/validation";
 
 export const GET = route(
@@ -22,11 +22,18 @@ export const PATCH = route(
       ["displayName", "display_name"], ["birthDate", "birth_date"], ["sex", "sex"], ["heightCm", "height_cm"],
       ["weightKg", "weight_kg"], ["activityLevel", "activity_level"], ["goalType", "goal_type"],
       ["targetWeightKg", "target_weight_kg"], ["weeklyRateKg", "weekly_rate_kg"], ["timezone", "timezone"],
+      ["bodyFatPct", "body_fat_pct"], ["dailyMovement", "daily_movement"], ["workoutsPerWeek", "workouts_per_week"],
+      ["workoutMinutes", "workout_minutes"], ["workoutIntensity", "workout_intensity"],
+      ["maintenanceMethod", "maintenance_method"], ["maintenanceKcal", "maintenance_kcal"],
     ];
     for (const [k, col] of map) if (b[k] !== undefined) row[col] = b[k];
     if (b.completeOnboarding) row.onboarded_at = new Date().toISOString();
     const { error } = await supabase.from("user_profiles").upsert({ id: user.id, ...row });
-    if (error) dbError(error);
+    if (error) {
+      if (error.code === "PGRST204" || error.code === "42703")
+        throw new ApiError(503, "energy_model_unavailable", "Run the energy-model SQL in Supabase first (supabase/migrations/20261108073508_energy_model.sql).");
+      dbError(error);
+    }
     return { ok: true };
   },
   { limits: [LIMITS.write] },
