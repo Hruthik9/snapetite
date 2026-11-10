@@ -30,3 +30,18 @@ describe("typical density", () => {
     expect(withTypicalDensity(milkPer100g, "Rolled oats")).toBe(milkPer100g);
   });
 });
+
+import { convertQuantity } from "./engine";
+describe("convertQuantity (unit switch)", () => {
+  const b = withTypicalDensity(milkPer100ml, "Whole milk");
+  it("swaps weight ↔ volume with the same nutrition", () => {
+    expect(convertQuantity(b, 103, "g", "ml")).toBe(100);
+    expect(convertQuantity(b, 100, "ml", "g")).toBe(103);
+    expect(convertQuantity(b, 240, "ml", "fl_oz")).toBe(8.1);
+    expect(convertQuantity(b, 8, "fl_oz", "oz")).toBe(8.6); // 8 fl oz ≈ 236.6 ml ≈ 243.7 g ≈ 8.6 oz
+    expect(convertQuantity(b, 1, "cup", "ml")).toBe(237);
+  });
+  it("throws when the food can't be measured in the target unit", () => {
+    expect(() => convertQuantity(milkPer100g, 100, "g", "ml")).toThrow(UnitConversionError);
+  });
+});

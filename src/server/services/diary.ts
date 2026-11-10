@@ -195,7 +195,7 @@ export async function updateLog(supabase: SupabaseClient, id: string, patch: z.i
     } else {
       // rescale from the frozen basis so historical values stay consistent
       const b = snap.basis as BasisDTO;
-      basis = { ...b, nutrients: normalizeNutrients(b.nutrients) };
+      basis = withTypicalDensity({ ...b, nutrients: normalizeNutrients(b.nutrients) }, row.display_name as string);
     }
     const c = computeForQuantity(basis, quantity, unit);
     (body.log as Record<string, unknown>).quantity_g = c.grams;

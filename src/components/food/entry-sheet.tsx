@@ -10,7 +10,8 @@ import { MacroInline, NutrientTable, SourceBadge } from "@/components/nutrition/
 import { api, errorMessage } from "@/lib/client/api";
 import { useInvalidateDiary } from "@/lib/client/hooks";
 import { availableUnits, mealForNow } from "./quantity-sheet";
-import { computeForQuantity, UnitConversionError } from "@/lib/nutrition/engine";
+import { withTypicalDensity } from "@/lib/nutrition/density";
+import { computeForQuantity, convertQuantity, UnitConversionError } from "@/lib/nutrition/engine";
 import { UNIT_LABELS, type Unit } from "@/lib/nutrition/units";
 import { cn, fmt, today, uuid } from "@/lib/utils";
 import { MEAL_LABELS, MEAL_TYPES, type BasisDTO, type DiaryEntry, type MealType } from "@/lib/types";
@@ -31,7 +32,7 @@ function EntryForm({ entry, onClose }: { entry: DiaryEntry; onClose: () => void 
 
   // Rescale preview from the entry's own nutrients (linear in quantity for the same unit)
   const q = Number(qty);
-  const basis: BasisDTO = { servingSize: entry.quantity, servingUnit: entry.unit, servingSizeG: entry.quantityG, nutrients: entry.nutrients };
+  const basis: BasisDTO = withTypicalDensity({ servingSize: entry.quantity, servingUnit: entry.unit, servingSizeG: entry.quantityG, nutrients: entry.nutrients }, entry.displayName);
   let preview = entry.nutrients;
   let previewError: string | null = null;
   try {
@@ -99,7 +100,7 @@ function EntryForm({ entry, onClose }: { entry: DiaryEntry; onClose: () => void 
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Amount"><Input inputMode="decimal" className="num" value={qty} onChange={(e) => setQty(e.target.value.replace(",", "."))} disabled={pending} /></Field>
-          <Field label="Unit"><NativeSelect value={unit} onChange={(e) => setUnit(e.target.value)} disabled={pending}>{units.map((u) => <option key={u} value={u}>{UNIT_LABELS[u] ?? u}</option>)}</NativeSelect></Field>
+          <Field label="Unit"><NativeSelect value={unit} onChange={(e) => { const to = e.target.value; try { if (q > 0) setQty(String(convertQuantity(basis, q, unit, to))); } catch { /* keep amount */ } setUnit(to); }} disabled={pending}>{units.map((u) => <option key={u} value={u}>{UNIT_LABELS[u] ?? u}</option>)}</NativeSelect></Field>
         </div>
         {previewError && <Alert tone="warn">{previewError}</Alert>}
         <div className="grid grid-cols-4 gap-2">

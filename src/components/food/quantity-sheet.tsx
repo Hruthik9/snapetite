@@ -6,12 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Label } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { MacroInline, SourceBadge } from "@/components/nutrition/visuals";
-import { withTypicalDensity } from "@/lib/nutrition/density";
-import { computeForQuantity, resolveQuantity, roundNutrient, UnitConversionError } from "@/lib/nutrition/engine";
+import { ArrowLeftRight } from "lucide-react";
+import { typicalDensity, withTypicalDensity } from "@/lib/nutrition/density";
+import { computeForQuantity, convertQuantity, resolveQuantity, roundNutrient, UnitConversionError } from "@/lib/nutrition/engine";
 import { UNIT_LABELS, isMass, isVolume, type Unit } from "@/lib/nutrition/units";
 import { logEntry } from "@/lib/client/sync";
 import { errorMessage } from "@/lib/client/api";
-import { useInvalidateDiary } from "@/lib/client/hooks";
+import { useInvalidateDiary, useProfile } from "@/lib/client/hooks";
 import { cn, fmt, today } from "@/lib/utils";
 import { MEAL_LABELS, MEAL_TYPES, type BasisDTO, type FoodCandidate, type FoodRef, type MealType, type SourceCode, type Verification } from "@/lib/types";
 
@@ -100,11 +101,31 @@ function QuantityForm({ open, onOpenChange, item, defaultMeal, date, onLogged }:
       return { ok: false as const, message: e instanceof UnitConversionError ? e.message : "Can't calculate" };
     }
   }, [basis, q, unit]);
+  const imperial = useProfile().data?.preferences?.unit_system === "imperial";
+  // drinks & dairy: offer volume and weight side by side, with a one-tap swap
+  const isLiquid = Boolean(basis && item) && units.some((u) => isMass(u)) && units.some((u) => isVolume(u)) && (Boolean(basis!.assumedDensity) || isVolume(basis!.servingUnit) || Boolean(basis!.servingSizeMl) || Boolean(typicalDensity(item!.name)));
+  const pillUnits = (imperial ? (["fl_oz", "cup", "ml", "oz", "g"] as Unit[]) : (["ml", "cup", "fl_oz", "g", "oz"] as Unit[])).filter((u) => units.includes(u));
+  function switchUnit(to: Unit) {
+    if (!basis || to === unit) return;
+    try {
+      if (q > 0) setQty(String(convertQuantity(basis, q, unit, to)));
+    } catch {
+      /* keep the amount if it can't be converted */
+    }
+    setUnit(to);
+  }
+  const swapTarget: Unit | null = !isLiquid
+    ? null
+    : isMass(unit)
+      ? units.includes(imperial || unit === "oz" ? "fl_oz" : "ml") ? (imperial || unit === "oz" ? "fl_oz" : "ml") : null
+      : isVolume(unit)
+        ? units.includes(imperial || unit === "fl_oz" ? "oz" : "g") ? (imperial || unit === "fl_oz" ? "oz" : "g") : null
+        : units.includes(imperial ? "fl_oz" : "ml") ? (imperial ? "fl_oz" : "ml") : null;
   const crossesDensity = Boolean(basis?.assumedDensity) && (isVolume(unit) ? isMass(basis!.servingUnit) || Boolean(basis!.servingSizeG) : isMass(unit) && isVolume(basis!.servingUnit));
 
   if (!item) return null;
   const servingText = item.basis.servingLabel || `${fmt(item.basis.servingSize, 2)} ${UNIT_LABELS[item.basis.servingUnit as Unit] ?? item.basis.servingUnit}`;
-  const chips = unit === "serving" || unit === "package" ? [0.5, 1, 1.5, 2] : unit === "g" || unit === "ml" ? [50, 100, 150, 200] : [0.5, 1, 2, 3];
+  const chips = unit === "serving" || unit === "package" ? [0.5, 1, 1.5, 2] : unit === "g" || unit === "ml" ? (isLiquid ? [100, 200, 250, 350] : [50, 100, 150, 200]) : unit === "fl_oz" || unit === "oz" ? [4, 8, 12, 16] : unit === "cup" ? [0.5, 1, 1.5, 2] : [0.5, 1, 2, 3];
 
   async function submit() {
     if (!item || !calc?.ok) return;
@@ -141,8 +162,20 @@ function QuantityForm({ open, onOpenChange, item, defaultMeal, date, onLogged }:
             <Input id="qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value.replace(",", "."))} className="num text-lg font-semibold" />
           </div>
           <div>
-            <Label htmlFor="unit">Unit</Label>
-            <NativeSelect id="unit" value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="unit">Unit</Label>
+              {swapTarget && (
+                <button
+                  type="button"
+                  onClick={() => switchUnit(swapTarget)}
+                  aria-label={`Switch to ${UNIT_LABELS[swapTarget] ?? swapTarget}`}
+                  className="tap -mt-1 mb-0.5 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-fg-muted"
+                >
+                  <ArrowLeftRight className="h-3 w-3" />{UNIT_LABELS[swapTarget] ?? swapTarget}
+                </button>
+              )}
+            </div>
+            <NativeSelect id="unit" value={unit} onChange={(e) => switchUnit(e.target.value as Unit)}>
               {units.map((u) => (
                 <option key={u} value={u}>
                   {u === "serving" ? `serving (${servingText})` : UNIT_LABELS[u] ?? u}
@@ -151,6 +184,15 @@ function QuantityForm({ open, onOpenChange, item, defaultMeal, date, onLogged }:
             </NativeSelect>
           </div>
         </div>
+        {isLiquid && pillUnits.length > 1 && (
+          <div className="flex gap-1.5" role="group" aria-label="Measure by">
+            {pillUnits.map((u) => (
+              <button key={u} type="button" aria-pressed={unit === u} onClick={() => switchUnit(u)} className={cn("tap flex-1 rounded-full border py-1.5 text-xs font-semibold", unit === u ? "border-fg bg-fg text-bg" : "border-border bg-card text-fg-muted")}>
+                {UNIT_LABELS[u] ?? u}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="flex gap-2">
           {chips.map((c) => (
             <button key={c} type="button" onClick={() => setQty(String(c))} className={cn("num flex-1 rounded-full border py-2 text-sm font-semibold transition", Number(qty) === c ? "border-fg bg-fg text-bg" : "border-border bg-card")}>

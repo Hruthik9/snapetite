@@ -583,3 +583,27 @@ test("item amounts accept decimals while typing (Fix results)", async ({ page })
   await qty.pressSequentially("0.5");
   await expect(qty).toHaveValue("0.5");
 });
+
+test("drinks: ml / fl oz / g pills and a one-tap weight⇄volume swap keep the same calories", async ({ page }) => {
+  await stubApi(page);
+  const juice = { ...yogurt, key: "p:oj", productId: "44444444-4444-4444-8444-444444444444", name: "Orange Juice", brand: null, barcode: null, basis: { servingSize: 240, servingUnit: "ml", servingLabel: "1 cup (240 ml)", servingSizeG: null, portions: [], nutrients: n({ energy_kcal: 110, carbs_g: 26 }) } };
+  await page.route("**/api/foods/search**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ personal: [juice], recipes: [], meals: [], external: [], failedSources: [] }) }));
+  await login(page);
+  await page.goto("/search?q=juice");
+  await page.getByRole("button", { name: /Orange Juice/ }).click();
+  const pills = page.getByRole("group", { name: "Measure by" });
+  await expect(pills).toBeVisible();
+  await pills.getByRole("button", { name: "ml" }).click();
+  await page.getByLabel("Amount").fill("240");
+  await expect(page.getByRole("button", { name: "Log 110 kcal" })).toBeVisible();
+  // swap to weight: 240 ml × 1.04 g/ml = 250 g, same calories
+  await page.getByRole("button", { name: "Switch to g" }).click();
+  await expect(page.getByLabel("Amount")).toHaveValue("250");
+  await expect(page.getByLabel("Unit")).toHaveValue("g");
+  await expect(page.getByRole("button", { name: "Log 110 kcal" })).toBeVisible();
+  // fl oz pill converts too (240 ml ≈ 8.1 fl oz)
+  await pills.getByRole("button", { name: "fl oz" }).click();
+  await expect(page.getByLabel("Amount")).toHaveValue("8.1");
+  await expect(page.getByRole("button", { name: /Log 11\d kcal/ })).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/17-drink-units.png" });
+});

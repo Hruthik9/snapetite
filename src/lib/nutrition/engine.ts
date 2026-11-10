@@ -305,3 +305,17 @@ export function recipeBasis(r: { totals: Nutrients; servings: number; cookedWeig
     nutrients: scaleNutrients(r.totals, 1 / r.servings),
   };
 }
+
+/**
+ * Same amount of food expressed in another unit (e.g. 103 g milk → 100 ml), rounded for display:
+ * whole numbers for g/ml, one decimal for oz / fl oz, two for cups and other units.
+ * Throws UnitConversionError when either unit can't be resolved for this food.
+ */
+export function convertQuantity(b: FoodBasis, qty: number, from: Unit | string, to: Unit | string): number {
+  const servings = resolveQuantity(b, qty, from).servings;
+  const perOne = resolveQuantity(b, 1, to).servings;
+  const v = servings / perOne;
+  const digits = to === "g" || to === "ml" ? 0 : to === "oz" || to === "fl_oz" ? 1 : 2;
+  const f = 10 ** digits;
+  return Math.max(1 / f, Math.round(v * f) / f);
+}
