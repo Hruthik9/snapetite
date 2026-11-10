@@ -3,9 +3,9 @@ import { Suspense, use, useCallback, useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Leaf, History, AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info, Mic, MicOff, Wand2 } from "lucide-react";
+import { Pencil, Leaf, History, AlertTriangle, Bookmark, ChevronLeft, Flame, HelpCircle, Minus, Plus, Sparkles, Drumstick, Wheat, Droplet, Info, Mic, MicOff, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -63,9 +63,15 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
   const sp = useSearchParams();
   const router = useRouter();
   const invalidate = useInvalidateDiary();
+  const qc = useQueryClient();
   const [items, setItems] = useState<EditableItem[]>(() => d.items.map((i, idx) => ({ ...i, key: uuid(), range: d.scanItems[idx]?.range ?? undefined, isInferred: d.scanItems[idx]?.isInferred })));
   const [name, setName] = useState(d.name);
-  const [servings, setServings] = useState(1);
+  // edit mode: opened from a logged diary entry (?entry=<id>&servings=<n>)
+  const entryId = sp.get("entry");
+  const [servings, setServings] = useState(() => {
+    const v = Number(sp.get("servings"));
+    return Number.isFinite(v) && v > 0 ? v : 1;
+  });
   const [saved, setSaved] = useState(d.isSaved);
   const [fixOpen, setFixOpen] = useState(false);
   const [resolving, setResolving] = useState(false);
@@ -119,6 +125,15 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
     setBusy(true);
     try {
       await persist(saved, true);
+      qc.invalidateQueries({ queryKey: ["meal", id] });
+      if (entryId) {
+        // update the existing diary entry from the edited ingredients (no duplicate log)
+        await api(`/api/diary/${entryId}`, { method: "PATCH", json: { recalculate: true, quantity: servings, unit: "serving", mealType: meal, date } });
+        toast.success("Logged meal updated");
+        invalidate(date);
+        router.back();
+        return;
+      }
       const r = await logEntry({ date, mealType: meal, ref: { kind: "meal", mealId: id }, quantity: servings, unit: "serving" }, null, name);
       toast.success(r.queued ? "Saved offline — will sync automatically" : `Logged to ${MEAL_LABELS[meal]}`);
       invalidate(date);
@@ -155,6 +170,9 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
       </div>
 
       <motion.div initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="relative -mt-8 space-y-4 rounded-t-[32px] bg-bg px-5 pt-6">
+        {entryId && (
+          <Alert tone="info"><span className="flex gap-2"><Pencil className="h-4 w-4 shrink-0" />Editing a logged meal. Change ingredients or servings, then tap Update log — this diary entry is recalculated.</span></Alert>
+        )}
         <div className="flex items-center justify-between">
           <span className="rounded-full bg-card px-3 py-1 text-xs font-semibold text-fg-muted shadow-card">{time}</span>
           <div className="flex items-center gap-1 rounded-full bg-card p-1 shadow-card">
@@ -255,7 +273,7 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
       <div className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border/70 bg-elevated/95 px-5 pt-3 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl gap-3 pb-3">
           <Button variant="outline" size="lg" className="flex-1" onClick={() => setFixOpen(true)}><Sparkles className="h-5 w-5" /> Fix results</Button>
-          <Button size="lg" className="flex-1" onClick={done} loading={busy} disabled={resolving || !items.length}>Done</Button>
+          <Button size="lg" className="flex-1" onClick={done} loading={busy} disabled={resolving || !items.length}>{entryId ? "Update log" : "Done"}</Button>
         </div>
       </div>
 

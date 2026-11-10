@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Copy, RefreshCcw, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Copy, ListChecks, Pencil, RefreshCcw, Trash2 } from "lucide-react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
@@ -23,6 +25,7 @@ export function EntrySheet({ entry, onClose }: { entry: DiaryEntry | null; onClo
 }
 
 function EntryForm({ entry, onClose }: { entry: DiaryEntry; onClose: () => void }) {
+  const router = useRouter();
   const invalidate = useInvalidateDiary();
   const [qty, setQty] = useState(String(entry.quantity));
   const [unit, setUnit] = useState(entry.unit);
@@ -110,6 +113,30 @@ function EntryForm({ entry, onClose }: { entry: DiaryEntry; onClose: () => void 
         </div>
         <Field label="Date" hint="Change to move this entry to another day"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={pending} /></Field>
         <Button size="lg" className="w-full" onClick={() => save()} loading={busy === "save"} disabled={pending || !(q > 0) || Boolean(previewError)}>Save</Button>
+        {entry.mealId && (
+          <Button
+            variant="secondary"
+            className="w-full"
+            disabled={pending}
+            onClick={() => {
+              onClose();
+              const servings = entry.unit === "serving" ? entry.quantity : 1;
+              router.push(`/meals/${entry.mealId}?${new URLSearchParams({ entry: entry.id, date: entry.logDate, meal: entry.mealType, servings: String(servings) })}`);
+            }}
+          >
+            <ListChecks className="h-4 w-4" /> Edit ingredients
+          </Button>
+        )}
+        {(entry.recipeId || entry.productId) && !entry.mealId && (
+          <div className="rounded-2xl bg-muted/60 p-3">
+            <Button variant="secondary" className="w-full" disabled={pending} asChild>
+              <Link href={entry.recipeId ? `/recipes/${entry.recipeId}/edit` : `/foods/${entry.productId}/edit`} onClick={onClose}>
+                <Pencil className="h-4 w-4" /> {entry.recipeId ? "Edit recipe ingredients" : "Edit food details"}
+              </Link>
+            </Button>
+            <p className="mt-2 text-[11px] text-fg-subtle">After editing, open this entry and tap “Use current values” to update it. Other days keep what they were logged with.</p>
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Button variant="outline" onClick={() => save({ recalculate: true })} loading={busy === "recalc"} disabled={pending || !(entry.productId || entry.recipeId || entry.mealId)}><RefreshCcw className="h-4 w-4" /> Use current values</Button>
           <Button variant="outline" className="text-danger" onClick={remove} loading={busy === "delete"} disabled={pending}><Trash2 className="h-4 w-4" /> Delete</Button>

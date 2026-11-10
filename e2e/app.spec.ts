@@ -607,3 +607,30 @@ test("drinks: ml / fl oz / g pills and a one-tap weight⇄volume swap keep the s
   await expect(page.getByRole("button", { name: /Log 11\d kcal/ })).toBeVisible();
   await page.screenshot({ path: "e2e/screenshots/17-drink-units.png" });
 });
+
+test("edit a logged meal's ingredients and update the same diary entry", async ({ page }) => {
+  const calls = await stubApi(page);
+  const logged = entries.map((e) => (e.id === "e2" ? { ...e, mealId: MEAL_ID, quantity: 1.5, unit: "serving" } : e));
+  await page.route("**/api/diary?**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify(logged) }));
+  await page.route("**/api/diary/e2", async (r) => {
+    if (r.request().method() !== "PATCH") return r.fallback();
+    calls.push({ url: "/api/diary/e2", method: "PATCH", body: JSON.parse(r.request().postData()!) });
+    await r.fulfill({ contentType: "application/json", body: "{\"ok\":true}" });
+  });
+  await login(page);
+  await page.getByRole("button", { name: /Chicken rice bowl/ }).click();
+  await page.getByRole("button", { name: "Edit ingredients" }).click();
+  await page.waitForURL(`**/meals/${MEAL_ID}?entry=e2**`);
+  await expect(page.getByText(/Editing a logged meal/)).toBeVisible();
+  await expect(page.getByText("1.5", { exact: true })).toBeVisible(); // servings carried over
+  // change an ingredient amount
+  await page.getByRole("button", { name: /Fix results/ }).click();
+  const qty = page.getByRole("dialog").getByLabel("Quantity").first();
+  await qty.fill("200");
+  await page.getByRole("button", { name: "Update" }).click();
+  await page.getByRole("button", { name: "Update log" }).click();
+  await expect.poll(() => calls.find((c) => c.url === "/api/diary/e2" && c.method === "PATCH")?.body).toMatchObject({ recalculate: true, quantity: 1.5, unit: "serving" });
+  const patch = calls.find((c) => c.method === "PATCH" && c.url === `/api/meals/${MEAL_ID}`)!.body as { items: { name: string; quantity: number }[] };
+  expect(patch.items[0].quantity).toBe(200);
+  expect(calls.some((c) => c.url === "/api/diary/log")).toBe(false); // no duplicate entry
+});
