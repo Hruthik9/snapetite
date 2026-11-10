@@ -531,3 +531,55 @@ test("plan: realistic maintenance, tracker override, editable targets saved", as
   await expect(m.getByText("Not enough data yet")).toBeVisible();
   await page.screenshot({ path: "e2e/screenshots/16-plan.png", fullPage: true });
 });
+
+test("milk per 100 ml can be logged in grams (typical density) — no 'measured by volume' error", async ({ page }) => {
+  const calls = await stubApi(page);
+  const milk = { ...yogurt, key: "p:milk", productId: "33333333-3333-4333-8333-333333333333", name: "Whole Milk", brand: null, barcode: null, basis: { servingSize: 100, servingUnit: "ml", servingLabel: "100 ml", servingSizeG: null, portions: [], nutrients: n({ energy_kcal: 61, protein_g: 3.2, carbs_g: 4.8, fat_g: 3.3 }) }, defaultFor: ["milk"] };
+  await page.route("**/api/foods/search**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ personal: [milk], recipes: [], meals: [], external: [], failedSources: [] }) }));
+  await login(page);
+  await page.goto("/search?q=milk");
+  await expect(page.getByText("Default · milk")).toBeVisible();
+  await page.getByRole("button", { name: /Whole Milk/ }).click();
+  await page.getByLabel("Unit").selectOption("g");
+  await page.getByLabel("Amount").fill("103");
+  await expect(page.getByText(/typical density for milk \(1\.03 g\/ml\)/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log 61 kcal" })).toBeVisible();
+  await page.getByRole("button", { name: "Log 61 kcal" }).click();
+  await expect.poll(() => calls.find((c) => c.url === "/api/diary/log")?.body).toMatchObject({ quantity: 103, unit: "g", ref: { kind: "product", productId: milk.productId } });
+});
+
+test("set a food as the default for a generic word", async ({ page }) => {
+  const calls = await stubApi(page);
+  let terms: string[] = [];
+  await page.route(`**/api/foods/${yogurt.productId}/defaults**`, async (r) => {
+    const req = r.request();
+    if (req.method() === "POST") {
+      const b = JSON.parse(req.postData()!);
+      calls.push({ url: "defaults", method: "POST", body: b });
+      terms = [b.term];
+      return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ termKey: b.term, replacedName: "Store-brand Yogurt" }) });
+    }
+    if (req.method() === "DELETE") { terms = []; return r.fulfill({ contentType: "application/json", body: "{\"ok\":true}" }); }
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, terms }) });
+  });
+  await login(page);
+  await page.goto(`/foods/${yogurt.productId}`);
+  const card = page.getByRole("region", { name: "Use by default" });
+  await card.getByRole("button", { name: "yogurt" }).click(); // suggestion from the name
+  await expect(page.getByText("Now your default for “yogurt” (instead of Store-brand Yogurt)")).toBeVisible();
+  await expect(card.getByRole("button", { name: "Stop using as default for yogurt" })).toBeVisible();
+  await card.getByLabel("Default for food name").fill("greek yogurt");
+  await card.getByRole("button", { name: "Add" }).click();
+  await expect.poll(() => calls.filter((c) => c.url === "defaults").at(-1)?.body).toEqual({ term: "greek yogurt" });
+});
+
+test("item amounts accept decimals while typing (Fix results)", async ({ page }) => {
+  await stubApi(page);
+  await login(page);
+  await page.goto("/meals/22222222-2222-4222-8222-222222222222");
+  await page.getByRole("button", { name: /Fix results/ }).click();
+  const qty = page.getByRole("dialog").getByLabel("Quantity").first();
+  await qty.fill("");
+  await qty.pressSequentially("0.5");
+  await expect(qty).toHaveValue("0.5");
+});

@@ -14,6 +14,7 @@ import { Alert, Badge, Skeleton } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { NutrientTable, SourceBadge, MacroInline } from "@/components/nutrition/visuals";
 import { QuantitySheet, loggableFromCandidate } from "@/components/food/quantity-sheet";
+import { DefaultFoodCard } from "@/components/food/default-food";
 import { api, errorMessage } from "@/lib/client/api";
 import { per100, checkEnergy } from "@/lib/nutrition/engine";
 import { UNIT_LABELS, type Unit } from "@/lib/nutrition/units";
@@ -98,10 +99,12 @@ function ProductDetail({ id }: { id: string }) {
           <div className="mt-3 grid grid-cols-2 gap-2 text-sm text-fg-muted">
             {b.servingSizeG ? <p>Serving weight: <b className="text-fg">{fmt(b.servingSizeG, 1)} g</b></p> : null}
             {b.servingsPerContainer ? <p>Servings/pkg: <b className="text-fg">{fmt(b.servingsPerContainer, 1)}</b></p> : null}
-            {b.portions?.map((po) => <p key={po.unit}>1 {po.unit}: <b className="text-fg">{fmt((po.grams ?? 0) / po.amount, 1)} g</b></p>)}
+            {b.portions?.map((po) => <p key={po.unit}>1 {po.unit}: <b className="text-fg">{po.grams ? `${fmt(po.grams / po.amount, 1)} g` : po.ml ? `${fmt(po.ml / po.amount, 1)} ml` : "—"}</b></p>)}
           </div>
         </CardContent>
       </Card>
+
+      {p.productId && <DefaultFoodCard productId={p.productId} productName={p.name} />}
 
       {p100 && (
         <Card><CardHeader><CardTitle>Per 100 {p100.basis}</CardTitle></CardHeader><CardContent className="pt-2"><NutrientTable n={p100.nutrients} keys={["energy_kcal", "protein_g", "carbs_g", "fat_g", "fiber_g", "sugars_g", "sodium_mg"]} /></CardContent></Card>

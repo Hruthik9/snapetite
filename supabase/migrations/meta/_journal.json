@@ -29,6 +29,13 @@
       "when": 1794123308436,
       "tag": "20261108073508_energy_model",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794322463733,
+      "tag": "20261110145423_food_defaults",
+      "breakpoints": true
     }
   ]
 }

@@ -208,7 +208,7 @@ function MealResult({ id, d }: { id: string; d: MealDetail }) {
               <button key={i.key} onClick={() => setFixOpen(true)} className="tap flex w-full items-center justify-between rounded-2xl border border-border/70 bg-card px-4 py-3 text-left shadow-card">
                 <span className="min-w-0">
                   <span className="block truncate font-semibold">{i.name}</span>
-                  <span className="num text-xs text-fg-muted">{fmt(i.quantity * servings, 1)} {i.unit}{i.isInferred ? " · likely hidden" : ""}{typeof i.confidence === "number" && i.confidence < 0.6 ? " · unsure" : ""}</span>
+                  <span className="num text-xs text-fg-muted">{fmt(i.quantity * servings, 1)} {i.unit}{i.ref?.kind === "product" ? " · your food" : ""}{i.isInferred ? " · likely hidden" : ""}{typeof i.confidence === "number" && i.confidence < 0.6 ? " · unsure" : ""}</span>
                 </span>
                 <span className={cn("num shrink-0 text-sm font-bold", i.status && i.status !== "ok" && "text-warn")}>
                   {i.status && i.status !== "ok" ? "fix" : `${fmt((i.nutrients.energy_kcal ?? 0) * servings)} kcal`}

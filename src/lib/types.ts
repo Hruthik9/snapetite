@@ -40,6 +40,8 @@ export interface BasisDTO {
   servingSizeMl?: number | null;
   servingsPerContainer?: number | null;
   densityGPerMl?: number | null;
+  /** set when densityGPerMl is a typical value for this kind of liquid (e.g. milk 1.03), not from the label */
+  assumedDensity?: { density: number; label: string };
   portions?: Portion[];
   nutrients: Nutrients;
 }
@@ -71,6 +73,8 @@ export interface FoodCandidate {
   isFavorite?: boolean;
   useCount?: number;
   dataType?: string | null; // USDA dataType
+  /** generic terms this food is the user's default for (e.g. ["whey protein"]) */
+  defaultFor?: string[];
 }
 
 export interface SourceConflict {

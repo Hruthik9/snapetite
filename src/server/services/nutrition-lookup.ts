@@ -4,7 +4,10 @@ import { log } from "../log";
 import { offByBarcode, offSearch } from "../lookup/openfoodfacts";
 import { usdaByBarcode, usdaSearch, type UsdaDataType } from "../lookup/usda";
 import { signedUrls } from "../images";
-import { findByBarcode } from "./food-library";
+import { basisFromNutritionRow, findByBarcode, getProduct } from "./food-library";
+import { listDefaults } from "./food-defaults";
+import { mentionsTerm } from "@/lib/nutrition/defaults";
+import { withTypicalDensity } from "@/lib/nutrition/density";
 import { lookupVariants, normalizeBarcode } from "@/lib/nutrition/barcode";
 import { hasCore } from "@/lib/nutrition/nutrients";
 import { per100 } from "@/lib/nutrition/engine";
@@ -132,13 +135,20 @@ export async function searchFoods(
   const usdaP = wantExternal ? settle("usda", usdaSearch(query, { pageSize: 15, dataTypes })) : Promise.resolve([]);
   const offP = wantExternal && !opts.generic ? settle("open_food_facts", offSearch(query, 10)) : Promise.resolve([]);
 
-  const [personalR, recipesR, mealsR, usda, off] = await Promise.all([personalP, recipesP, mealsP, usdaP, offP]);
+  const [personalR, recipesR, mealsR, usda, off, defaults] = await Promise.all([personalP, recipesP, mealsP, usdaP, offP, listDefaults(supabase)]);
   if (personalR.error) dbError(personalR.error);
   if (usda === null) failed.push("usda");
   if (off === null) failed.push("open_food_facts");
 
   const rows = (personalR.data ?? []) as Record<string, unknown>[];
   const urls = await signedUrls(supabase, rows.map((r) => r.image_path as string));
+  // The search RPC returns only headline macros; load full nutrition rows so the quantity sheet
+  // knows serving volume, density, portions (e.g. "1 scoop") and every nutrient incl. fiber.
+  const fullBasis = new Map<string, ReturnType<typeof basisFromNutritionRow>>();
+  if (rows.length) {
+    const { data: nrows } = await supabase.from("product_nutrition").select("*").in("product_id", rows.map((r) => r.product_id as string));
+    for (const n of nrows ?? []) fullBasis.set(n.product_id as string, basisFromNutritionRow(n as Record<string, unknown>));
+  }
   const personal: FoodCandidate[] = rows.map((r) => ({
     key: `p:${r.product_id}`,
     origin: "personal",
@@ -148,7 +158,7 @@ export async function searchFoods(
     name: r.name as string,
     brand: (r.brand as string) ?? null,
     imageUrl: urls.get(r.image_path as string) ?? (r.external_image_url as string) ?? null,
-    basis: {
+    basis: withTypicalDensity(fullBasis.get(r.product_id as string) ?? {
       servingSize: r.serving_size as number,
       servingUnit: r.serving_unit as string,
       servingLabel: (r.serving_label as string) ?? null,
@@ -159,7 +169,7 @@ export async function searchFoods(
         sat_fat_g: null, trans_fat_g: null, cholesterol_mg: null, sodium_mg: null, fiber_g: null, sugars_g: null,
         added_sugars_g: null, vitamin_d_mcg: null, calcium_mg: null, iron_mg: null, potassium_mg: null, alcohol_g: null,
       },
-    },
+    }, r.name as string),
     verification: r.verification as FoodCandidate["verification"],
     completeness: 1,
     isSaved: r.is_saved as boolean,
@@ -167,13 +177,30 @@ export async function searchFoods(
     useCount: r.use_count as number,
   }));
 
+  // defaults: badge them, and when the query names a default's term, put that food first
+  const termsByProduct = new Map<string, string[]>();
+  for (const d of defaults) termsByProduct.set(d.productId, [...(termsByProduct.get(d.productId) ?? []), d.termKey]);
+  for (const c of personal) if (c.productId && termsByProduct.has(c.productId)) c.defaultFor = termsByProduct.get(c.productId);
+  if (query) {
+    const hit = defaults.find((d) => mentionsTerm(query, d.termKey));
+    if (hit) {
+      const idx = personal.findIndex((c) => c.productId === hit.productId);
+      if (idx > 0) personal.unshift(...personal.splice(idx, 1));
+      if (idx === -1) {
+        // e.g. "protein powder" → your "Gold Standard 100% Whey", even though the name doesn't contain the words
+        const d = await getProduct(supabase, hit.productId).catch(() => null);
+        if (d?.candidate) personal.unshift({ ...d.candidate, defaultFor: termsByProduct.get(hit.productId) });
+      }
+    }
+  }
+
   // hide external records the user already imported
   const importedIds = new Set<string>();
   if (wantExternal) {
     const { data } = await supabase.from("product_nutrition").select("source_code, source_record_id").in("source_code", ["usda", "open_food_facts"]).limit(500);
     for (const d of data ?? []) importedIds.add(`${d.source_code === "usda" ? "usda" : "off"}:${d.source_record_id}`);
   }
-  const external = [...(usda ?? []), ...(off ?? [])].filter((c) => !importedIds.has(c.key));
+  const external = [...(usda ?? []), ...(off ?? [])].filter((c) => !importedIds.has(c.key)).map((c) => ({ ...c, basis: withTypicalDensity(c.basis, c.name) }));
 
   return {
     personal,

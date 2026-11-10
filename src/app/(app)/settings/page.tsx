@@ -73,7 +73,7 @@ export default function SettingsPage() {
           <CardContent className="space-y-4 pt-3">
             <label className="flex items-center justify-between"><span className="text-sm font-medium">Show weekly insights</span><Switch checked={prefs.insights_enabled !== false} onCheckedChange={(v) => setPref({ insightsEnabled: v })} /></label>
             <label className="flex items-center justify-between"><span className="text-sm font-medium">Show micronutrients</span><Switch checked={prefs.show_micros !== false} onCheckedChange={(v) => setPref({ showMicros: v })} /></label>
-            <Field label="Daily water goal (ml)"><Input inputMode="numeric" defaultValue={String(prefs.water_goal_ml ?? 2500)} onBlur={(e) => Number(e.target.value) >= 250 && setPref({ waterGoalMl: Math.round(Number(e.target.value)) })} /></Field>
+            <Field label="Daily water goal (ml)"><Input key={String(prefs.water_goal_ml ?? "")} inputMode="numeric" defaultValue={String(prefs.water_goal_ml ?? 2500)} onBlur={(e) => Number(e.target.value) >= 250 && setPref({ waterGoalMl: Math.round(Number(e.target.value)) })} /></Field>
           </CardContent>
         </Card>
         <Card id="portions" className="scroll-mt-20">

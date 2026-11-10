@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input, NativeSelect, Label } from "@/components/ui/input";
 import { Alert } from "@/components/ui/misc";
 import { MacroInline, SourceBadge } from "@/components/nutrition/visuals";
+import { withTypicalDensity } from "@/lib/nutrition/density";
 import { computeForQuantity, resolveQuantity, roundNutrient, UnitConversionError } from "@/lib/nutrition/engine";
-import { UNIT_LABELS, type Unit } from "@/lib/nutrition/units";
+import { UNIT_LABELS, isMass, isVolume, type Unit } from "@/lib/nutrition/units";
 import { logEntry } from "@/lib/client/sync";
 import { errorMessage } from "@/lib/client/api";
 import { useInvalidateDiary } from "@/lib/client/hooks";
@@ -39,7 +40,7 @@ export function loggableFromCandidate(c: FoodCandidate): Loggable {
       : c.sourceCode === "usda"
         ? { kind: "usda", fdcId: c.sourceRecordId! }
         : { kind: "off", code: c.sourceRecordId! };
-  return { name: c.name, brand: c.brand, basis: c.basis, ref, sourceCode: c.sourceCode, verification: c.verification, candidate: c };
+  return { name: c.name, brand: c.brand, basis: withTypicalDensity(c.basis, c.name), ref, sourceCode: c.sourceCode, verification: c.verification, candidate: c };
 }
 
 const CANDIDATE_UNITS: Unit[] = ["serving", "g", "oz", "ml", "fl_oz", "cup", "tbsp", "tsp", "piece", "slice", "scoop", "bar", "package", "kg", "lb"];
@@ -86,17 +87,20 @@ function QuantityForm({ open, onOpenChange, item, defaultMeal, date, onLogged }:
   const [day, setDay] = useState(date ?? today());
   const [busy, setBusy] = useState(false);
 
-  const units = useMemo(() => (item ? availableUnits(item.basis) : []), [item]);
+  // liquids without a label density get a typical one (same rule the server applies)
+  const basis = useMemo(() => (item ? withTypicalDensity(item.basis, item.name) : null), [item]);
+  const units = useMemo(() => (basis ? availableUnits(basis) : []), [basis]);
 
   const q = Number(qty);
   const calc = useMemo(() => {
-    if (!item || !(q > 0)) return null;
+    if (!basis || !(q > 0)) return null;
     try {
-      return { ok: true as const, ...computeForQuantity(item.basis, q, unit) };
+      return { ok: true as const, ...computeForQuantity(basis, q, unit) };
     } catch (e) {
       return { ok: false as const, message: e instanceof UnitConversionError ? e.message : "Can't calculate" };
     }
-  }, [item, q, unit]);
+  }, [basis, q, unit]);
+  const crossesDensity = Boolean(basis?.assumedDensity) && (isVolume(unit) ? isMass(basis!.servingUnit) || Boolean(basis!.servingSizeG) : isMass(unit) && isVolume(basis!.servingUnit));
 
   if (!item) return null;
   const servingText = item.basis.servingLabel || `${fmt(item.basis.servingSize, 2)} ${UNIT_LABELS[item.basis.servingUnit as Unit] ?? item.basis.servingUnit}`;
@@ -126,6 +130,7 @@ function QuantityForm({ open, onOpenChange, item, defaultMeal, date, onLogged }:
             <p className="num text-4xl font-bold tracking-tight">{calc?.ok ? fmt(roundNutrient("energy_kcal", calc.nutrients.energy_kcal)) : "—"}<span className="ml-1 text-base font-semibold text-fg-muted">kcal</span></p>
             {calc?.ok && <MacroInline n={calc.nutrients} className="mt-1 text-sm" />}
             {calc?.ok && calc.grams !== null && unit !== "g" && <p className="mt-0.5 text-xs text-fg-subtle">≈ {fmt(calc.grams)} g</p>}
+            {calc?.ok && unit === "g" && calc.ml !== null && basis?.assumedDensity && <p className="mt-0.5 text-xs text-fg-subtle">≈ {fmt(calc.ml)} ml</p>}
           </div>
           <SourceBadge source={item.sourceCode} verification={item.verification} />
         </div>
@@ -154,6 +159,9 @@ function QuantityForm({ open, onOpenChange, item, defaultMeal, date, onLogged }:
           ))}
         </div>
         {calc && !calc.ok && <Alert tone="warn">{calc.message}</Alert>}
+        {calc?.ok && crossesDensity && basis?.assumedDensity && (
+          <p className="text-xs text-fg-subtle">Converting with a typical density for {basis.assumedDensity.label} ({basis.assumedDensity.density} g/ml).</p>
+        )}
 
         <div>
           <Label>Meal</Label>

@@ -563,3 +563,20 @@ export const portionMemory = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.nameKey] })],
 );
+
+/**
+ * "Use my food by default": when a meal scan, description or recipe mentions `term_key`
+ * (e.g. "whey protein", "milk", "oats"), match it to this product instead of a USDA generic.
+ * product_id has only a composite owner FK (added in SQL).
+ */
+export const foodDefaults = pgTable(
+  "food_defaults",
+  {
+    userId: userId(),
+    termKey: text("term_key").notNull(),
+    productId: uuid("product_id").notNull(),
+    createdAt: ts("created_at"),
+    updatedAt: ts("updated_at"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.termKey] })],
+);

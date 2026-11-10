@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { ChefHat, Search, Star, Loader2, ScanLine, Plus, Zap, Utensils } from "lucide-react";
+import { ChefHat, Search, Star, Loader2, ScanLine, Plus, Zap, Utensils, Pin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge, EmptyState, Alert } from "@/components/ui/misc";
 import { MacroInline, SourceBadge } from "@/components/nutrition/visuals";
@@ -52,6 +52,7 @@ export function FoodRow({ c, onClick, right }: { c: FoodCandidate; onClick: () =
         <div className="mt-0.5 flex items-center gap-2">
           <MacroInline n={c.basis.nutrients} />
           <SourceBadge source={c.sourceCode} verification={c.verification} />
+          {c.defaultFor && c.defaultFor.length > 0 && <Badge tone="success"><Pin className="h-3 w-3" /> Default · {c.defaultFor[0]}</Badge>}
         </div>
       </div>
       <div className="text-right">

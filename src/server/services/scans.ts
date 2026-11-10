@@ -22,12 +22,14 @@ import { usdaFood, usdaSearch } from "../lookup/usda";
 import { findByFingerprint } from "./food-library";
 import { lookupBarcode, rankCandidates } from "./nutrition-lookup";
 import { resolveRef } from "./diary";
+import { myFoodMatcher } from "./food-defaults";
 import { LABEL_SYSTEM, MEAL_REFINE_SYSTEM, MEAL_SYSTEM, MEAL_TEXT_SYSTEM, PRODUCT_SYSTEM, RECIPE_SYSTEM } from "./prompts";
 import type { PreparedImage } from "../images";
 import { checkEnergy, computeForQuantity, computeRecipe, scaleNutrients, sumNutrients, UnitConversionError, type FoodBasis } from "@/lib/nutrition/engine";
 import { emptyNutrients, hasCore, normalizeNutrients, NUTRIENT_KEYS, type Nutrients } from "@/lib/nutrition/nutrients";
 import { isCount, isMass, isVolume, parseUnit, type Unit } from "@/lib/nutrition/units";
 import { productFingerprint } from "@/lib/nutrition/fingerprint";
+import { withTypicalDensity } from "@/lib/nutrition/density";
 import { normalizeBarcode } from "@/lib/nutrition/barcode";
 import type { FoodCandidate, FoodRef, Verification } from "@/lib/types";
 import type { z } from "zod";
@@ -276,13 +278,15 @@ export interface ResolvedItem {
   status: "ok" | "unmatched" | "needs_conversion";
   message?: string;
   portions?: { unit: string; amount: number; grams?: number }[];
+  /** set when the item was matched to one of the user's own foods */
+  myFood?: "default" | "library";
 }
 
 async function basisForRef(supabase: SupabaseClient, ref: FoodRef): Promise<{ basis: FoodBasis; name: string; sourceCode: string; recordId: string | null; verification: Verification }> {
   if (ref.kind === "usda") {
     const c = await usdaFood(ref.fdcId);
     if (!c) throw new ApiError(404, "not_found", "USDA food not found");
-    return { basis: c.basis, name: c.name, sourceCode: "usda", recordId: ref.fdcId, verification: "database" };
+    return { basis: withTypicalDensity(c.basis, c.name), name: c.name, sourceCode: "usda", recordId: ref.fdcId, verification: "database" };
   }
   const r = await resolveRef(supabase, ref);
   return { basis: r.basis, name: r.displayName, sourceCode: r.sourceCode, recordId: r.productId ?? r.recipeId, verification: r.verification };
@@ -366,6 +370,34 @@ export async function analyzeMeal(supabase: SupabaseClient, img: PreparedImage, 
   return buildMealResult(supabase, meal, meta, { imageId, scanId });
 }
 
+/**
+ * Match each item: an existing ref (user's earlier choice) → the user's own food (explicit
+ * default, else best library match — no brand needed) → USDA generic. If the user's food can't
+ * express the amount (e.g. per-scoop with no gram weight), fall back to USDA for that item.
+ */
+async function resolveWithMyFoods(supabase: SupabaseClient, inputs: ItemInput[], queries: (string | null)[], estimated: boolean): Promise<ResolvedItem[]> {
+  const mine = await myFoodMatcher(supabase);
+  const picks = inputs.map((it, i) => (it.ref ? null : mine([it.name, queries[i]])));
+  const withMine = inputs.map((it, i) => (picks[i] ? { ...it, ref: { kind: "product" as const, productId: picks[i]!.productId } } : it));
+  const lookup = (i: number) => (queries[i] ? matchGeneric(queries[i]!) : Promise.resolve(null));
+  // USDA lookups for items without an own-food match start now, in parallel with resolving
+  const early = inputs.map((it, i) => (!it.ref && !picks[i] ? lookup(i) : null));
+  const first = await resolveItems(supabase, withMine, estimated);
+  const needGeneric = first.map((r, i) => !inputs[i].ref && (!picks[i] || r.status !== "ok"));
+  const generic = await Promise.all(needGeneric.map((need, i) => (need ? early[i] ?? lookup(i) : Promise.resolve(null))));
+  // re-resolve items that had no own-food match (→ USDA) or whose own food couldn't express the amount
+  const retry: (ItemInput | null)[] = inputs.map((it, i) =>
+    needGeneric[i] && (generic[i] || picks[i]) ? { ...it, ref: generic[i] ? { kind: "usda", fdcId: generic[i]!.sourceRecordId! } : null } : null,
+  );
+  const todo = retry.filter((x): x is ItemInput => x !== null);
+  const second = todo.length ? await resolveItems(supabase, todo, estimated) : [];
+  let k = 0;
+  return first.map((r, i) => {
+    if (retry[i]) return second[k++];
+    return picks[i] && r.status === "ok" ? { ...r, myFood: picks[i]!.via } : r;
+  });
+}
+
 /** Match recognized components to USDA, compute with the engine, persist the meal. */
 async function buildMealResult(
   supabase: SupabaseClient,
@@ -373,18 +405,15 @@ async function buildMealResult(
   meta: { provider: string; model: string; latencyMs: number },
   at: { imageId?: string | null; scanId?: string | null; mealId?: string; keepRefs?: Map<string, FoodRef> },
 ) {
-  const matches = await Promise.all(
-    meal.items.map((i) => (at.keepRefs?.has(i.name.trim().toLowerCase()) ? Promise.resolve(null) : matchGeneric(i.search_query))),
-  );
-  const inputs: ItemInput[] = meal.items.map((i, idx) => ({
+  const inputs: ItemInput[] = meal.items.map((i) => ({
     name: i.name,
-    ref: at.keepRefs?.get(i.name.trim().toLowerCase()) ?? (matches[idx] ? { kind: "usda", fdcId: matches[idx]!.sourceRecordId! } : null),
+    ref: at.keepRefs?.get(i.name.trim().toLowerCase()) ?? null,
     quantity: Math.round(i.estimated_quantity_g),
     unit: "g",
     preparation: i.preparation,
     confidence: i.confidence,
   }));
-  const resolved = await resolveItems(supabase, inputs, true);
+  const resolved = await resolveWithMyFoods(supabase, inputs, meal.items.map((i) => i.search_query), true);
   const mealId = await persistMeal(supabase, { mealId: at.mealId, name: meal.meal_name, imageId: at.imageId, scanId: at.scanId, items: resolved, isSaved: false });
   if (at.imageId && !at.mealId) await recordAiSamples(supabase, mealId, meal);
   return {
@@ -521,19 +550,18 @@ export async function extractRecipe(input: { images?: PreparedImage[]; text?: st
 
 /** Turn an extracted recipe into resolved, editable ingredients with deterministic totals. */
 export async function draftRecipe(supabase: SupabaseClient, ex: RecipeExtraction) {
-  const matches = await Promise.all(ex.ingredients.map((i) => matchGeneric(i.search_query)));
-  const inputs: ItemInput[] = ex.ingredients.map((i, idx) => {
+  const inputs: ItemInput[] = ex.ingredients.map((i) => {
     const unit = parseUnit(i.unit) ?? (i.quantity ? "piece" : "g");
     return {
       name: i.name,
-      ref: matches[idx] ? { kind: "usda", fdcId: matches[idx]!.sourceRecordId! } : null,
+      ref: null,
       quantity: i.quantity && i.quantity > 0 ? i.quantity : 1,
       unit,
       preparation: i.preparation,
       confidence: null,
     };
   });
-  const items = await resolveItems(supabase, inputs, false);
+  const items = await resolveWithMyFoods(supabase, inputs, ex.ingredients.map((i) => i.search_query), false);
   const servings = ex.servings && ex.servings > 0 ? ex.servings : 1;
   const totals = computeRecipe(items.map((i) => ({ nutrients: i.nutrients, grams: i.grams })), servings);
   return {

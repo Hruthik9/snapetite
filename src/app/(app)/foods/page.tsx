@@ -27,6 +27,7 @@ export default function MyFoods() {
     queryKey: ["library", dq, tab],
     queryFn: () => api<FoodCandidate[]>(`/api/foods?${new URLSearchParams({ ...(dq ? { q: dq } : {}), ...(tab === "fav" ? { favorites: "1" } : {}) })}`),
   });
+  const defaults = useQuery({ queryKey: ["food-defaults", "all"], queryFn: () => api<Record<string, string[]>>("/api/food-defaults"), staleTime: 30_000 });
   useEffect(() => {
     if (list.data && !dq && tab === "all") cacheFoods(list.data).catch(() => {});
   }, [list.data, dq, tab]);
@@ -38,13 +39,14 @@ export default function MyFoods() {
           <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-fg-subtle" />
           <Input className="pl-11" type="search" placeholder="Search saved foods" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        <p className="text-xs text-fg-muted">Tip: open a food and set it as the default for words like “whey protein” or “milk” — meal scans and recipes will use it automatically.</p>
         <Segmented value={tab} onChange={setTab} options={[{ value: "all", label: "All" }, { value: "fav", label: <span className="inline-flex items-center gap-1"><Star className="h-3.5 w-3.5" />Favorites</span> }]} />
         {list.isLoading && <Skeleton className="h-48 w-full rounded-3xl" />}
         {list.data && list.data.length === 0 && (
           <Card><EmptyState icon={<Apple className="h-5 w-5" />} title={dq ? "No matches" : "No saved foods yet"} body="Scan a barcode or a nutrition label once — it's remembered here forever." action={<Button size="sm" asChild><Link href="/scan">Scan a product</Link></Button>} /></Card>
         )}
         {list.data && list.data.length > 0 && (
-          <Card className="p-2">{list.data.map((c) => <FoodRow key={c.key} c={c} onClick={() => router.push(`/foods/${c.productId}`)} />)}</Card>
+          <Card className="p-2">{list.data.map((c) => <FoodRow key={c.key} c={{ ...c, defaultFor: c.productId ? defaults.data?.[c.productId] : undefined }} onClick={() => router.push(`/foods/${c.productId}`)} />)}</Card>
         )}
       </div>
     </div>

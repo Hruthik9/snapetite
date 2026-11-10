@@ -33,6 +33,37 @@ export interface EditableItem {
   range?: { low: number; high: number };
   isInferred?: boolean;
   originalText?: string;
+  /** matched to one of the user's own foods (explicit default or library match) */
+  myFood?: "default" | "library";
+}
+
+/** Free-typing number field: keeps what you type ("0.", "1.5", empty) and commits valid positive numbers. */
+function QtyInput({ value, onCommit }: { value: number; onCommit: (n: number) => void }) {
+  const [text, setText] = useState(String(value));
+  const [last, setLast] = useState(value);
+  if (value !== last) {
+    // external change (e.g. "use usual portion") → show it
+    setLast(value);
+    if (Number(text.replace(",", ".")) !== value) setText(String(value));
+  }
+  return (
+    <Input
+      inputMode="decimal"
+      className="num h-10 rounded-xl"
+      value={text}
+      aria-label="Quantity"
+      onChange={(e) => {
+        const t = e.target.value.replace(",", ".").replace(/[^0-9.]/g, "");
+        setText(t);
+        const n = Number(t);
+        if (t !== "" && Number.isFinite(n) && n > 0) {
+          setLast(n);
+          onCommit(n);
+        }
+      }}
+      onBlur={() => { if (!(Number(text) > 0)) setText(String(value)); }}
+    />
+  );
 }
 
 const BASE_UNITS: Unit[] = ["g", "oz", "ml", "cup", "tbsp", "tsp", "piece", "slice", "serving", "kg", "lb"];
@@ -100,7 +131,7 @@ export function ItemsEditor({ items, onChange, estimated, onTotals }: { items: E
   function pick(c: FoodCandidate) {
     if (!picker) return;
     if (picker.mode === "replace" && picker.key) {
-      update(picker.key, { ref: refFromCandidate(c), matchName: c.name, status: "ok" });
+      update(picker.key, { ref: refFromCandidate(c), matchName: c.name, status: "ok", myFood: c.origin === "personal" ? "library" : undefined });
     } else {
       onChange([...items, { key: uuid(), name: picker.preset?.label ?? c.name, ref: refFromCandidate(c), matchName: c.name, quantity: picker.preset?.qty ?? 100, unit: picker.preset?.unit ?? "g", nutrients: emptyNutrients(), status: "ok" }]);
     }
@@ -124,6 +155,7 @@ export function ItemsEditor({ items, onChange, estimated, onTotals }: { items: E
                   {it.sourceCode && <SourceBadge source={it.sourceCode as SourceCode} verification={it.verification as Verification} />}
                   {typeof it.confidence === "number" && <Badge tone={it.confidence >= 0.7 ? "neutral" : "warn"}>{Math.round(it.confidence * 100)}% sure</Badge>}
                   {it.isInferred && <Badge tone="warn">likely hidden</Badge>}
+                  {(it.myFood || it.ref?.kind === "product") && <Badge tone="success">{it.myFood === "default" ? "Your default" : "Your food"}</Badge>}
                 </div>
               </div>
               <div className="text-right">
@@ -132,7 +164,7 @@ export function ItemsEditor({ items, onChange, estimated, onTotals }: { items: E
               </div>
             </div>
             <div className="mt-3 grid grid-cols-[1fr_1.1fr_auto_auto] items-center gap-2">
-              <Input inputMode="decimal" className="num h-10 rounded-xl" value={String(it.quantity)} onChange={(e) => { const n = Number(e.target.value.replace(",", ".")); if (Number.isFinite(n) && n > 0) update(it.key, { quantity: n }); }} aria-label="Quantity" />
+              <QtyInput value={it.quantity} onCommit={(n) => update(it.key, { quantity: n })} />
               <NativeSelect className="h-10 rounded-xl" value={it.unit} onChange={(e) => update(it.key, { unit: e.target.value })} aria-label="Unit">
                 {units.map((u) => <option key={u} value={u}>{UNIT_LABELS[u] ?? u}</option>)}
               </NativeSelect>

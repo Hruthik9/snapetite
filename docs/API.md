@@ -107,3 +107,14 @@ A `FoodRef` is one of `{kind:"product",productId}`, `{kind:"usda",fdcId}`, `{kin
 | GET | `/api/fiber/suggestions` | your foods with ≥ 2 g fiber per serving, highest first (max 8) |
 
 `/api/analytics/range` day goals now include `fiber`. Fiber goals are set through `POST /api/goals` (`fiberG`, `null` = off).
+
+## Added in v1.6 (your foods first)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/api/foods/:id/defaults` | | `{ available, terms[] }` |
+| POST | `/api/foods/:id/defaults` | `{ term }` | makes this food the default for `term` (replaces another food's default; returns `replacedName`) |
+| DELETE | `/api/foods/:id/defaults?term=` | | |
+| GET | `/api/food-defaults` | | `{ [productId]: terms[] }` |
+
+Search candidates carry `defaultFor[]`; meal/recipe items carry `myFood: "default" | "library"` when your own food was used.

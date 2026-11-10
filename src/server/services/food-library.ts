@@ -1,4 +1,5 @@
 import "server-only";
+import { withTypicalDensity } from "@/lib/nutrition/density";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError, dbError } from "../http";
 import { signedUrls } from "../images";
@@ -51,7 +52,7 @@ export function productRowToCandidate(p: Row, imageUrl?: string | null): FoodCan
     brand: (p.brand as string) ?? null,
     imageUrl: imageUrl ?? (p.external_image_url as string) ?? null,
     barcode: (bcs[0]?.raw_value as string) ?? null,
-    basis: basisFromNutritionRow(n),
+    basis: withTypicalDensity(basisFromNutritionRow(n), p.name as string),
     verification: n.verification as Verification,
     confidence: (n.confidence as number) ?? null,
     completeness: (n.completeness as number) ?? 0,

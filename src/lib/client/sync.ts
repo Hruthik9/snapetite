@@ -2,6 +2,7 @@
 import { api, ApiClientError } from "./api";
 import { dequeue, enqueue, markFailed, queued, type QueuedOp } from "./offline-db";
 import { computeForQuantity } from "@/lib/nutrition/engine";
+import { withTypicalDensity } from "@/lib/nutrition/density";
 import type { DiaryEntry, FoodCandidate, MealType } from "@/lib/types";
 import type { LogInput } from "@/lib/validation";
 import { uuid } from "@/lib/utils";
@@ -64,7 +65,7 @@ export function previewEntry(food: FoodCandidate | null, input: LogInput, name: 
   let grams: number | null = null;
   if (food) {
     try {
-      const c = computeForQuantity(food.basis, input.quantity, input.unit);
+      const c = computeForQuantity(withTypicalDensity(food.basis, food.name), input.quantity, input.unit);
       nutrients = c.nutrients;
       grams = c.grams;
     } catch {

@@ -4,6 +4,7 @@ import { ApiError, dbError } from "../http";
 import { signedUrls } from "../images";
 import { basisFromNutritionRow, importExternal } from "./food-library";
 import { computeForQuantity, recipeBasis, type FoodBasis } from "@/lib/nutrition/engine";
+import { withTypicalDensity } from "@/lib/nutrition/density";
 import { emptyNutrients, normalizeNutrients, nutrientsFromRow, NUTRIENT_KEYS, type Nutrients } from "@/lib/nutrition/nutrients";
 import type { BasisDTO, DiaryEntry, FoodRef, MealType, SourceCode, Verification } from "@/lib/types";
 import type { LogInput } from "@/lib/validation";
@@ -40,7 +41,7 @@ export async function resolveRef(supabase: SupabaseClient, ref: FoodRef): Promis
     const n = data && (Array.isArray(data.product_nutrition) ? data.product_nutrition[0] : data.product_nutrition);
     if (!data || !n) throw new ApiError(404, "not_found", "Food not found");
     return {
-      basis: basisFromNutritionRow(n as Record<string, unknown>),
+      basis: withTypicalDensity(basisFromNutritionRow(n as Record<string, unknown>), data.name as string),
       displayName: data.name as string,
       brand: (data.brand as string) ?? null,
       productId: data.id as string,
