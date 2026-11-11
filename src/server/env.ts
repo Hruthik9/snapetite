@@ -15,6 +15,14 @@ const schema = z.object({
   OFF_BASE_URL: z.string().url().default("https://world.openfoodfacts.org"),
   USDA_BASE_URL: z.string().url().default("https://api.nal.usda.gov/fdc/v1"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  // Push notifications (all optional — reminders are disabled until set)
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().min(40).optional(),
+  VAPID_PRIVATE_KEY: z.string().min(20).optional(),
+  VAPID_SUBJECT: z.string().optional(),
+  /** server-only; used solely by /api/push/cron to read every user's due reminders */
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
+  /** shared secret the Supabase scheduler sends to /api/push/cron */
+  CRON_SECRET: z.string().min(24).optional(),
 });
 
 export type ServerEnv = z.infer<typeof schema>;

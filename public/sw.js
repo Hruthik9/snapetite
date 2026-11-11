@@ -1,7 +1,7 @@
 /* Snapetite service worker — offline app shell + runtime caching.
  * Data writes are NOT handled here: the app stores pending logs in IndexedDB and syncs them
  * itself (idempotent by clientId). This SW keeps the UI loadable offline. */
-const VERSION = "v3";
+const VERSION = "v4";
 const STATIC = `static-${VERSION}`;
 const PAGES = `pages-${VERSION}`;
 const OFFLINE_URL = "/offline";
@@ -82,4 +82,42 @@ self.addEventListener("sync", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data === "skip-waiting") self.skipWaiting();
+});
+
+// ---------------------------------------------------------------- push notifications
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "Snapetite", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "Snapetite";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || "",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: data.tag || undefined,
+      data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/home" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "/home";
+  event.waitUntil(
+    (async () => {
+      const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const c of all) {
+        if (new URL(c.url).origin === self.location.origin && "focus" in c) {
+          await c.focus();
+          if ("navigate" in c) return c.navigate(url);
+          return;
+        }
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
 });

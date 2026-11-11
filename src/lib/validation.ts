@@ -179,3 +179,14 @@ export const preferencesInput = z.object({
   bowlDiameterCm: z.number().min(8).max(35).optional(),
   portionTestMode: z.boolean().optional(),
 });
+
+export const reminderInput = z.object({
+  title: z.string().trim().min(1).max(80),
+  body: z.string().trim().max(200).nullish(),
+  timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM"),
+  days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  timezone: z.string().max(60),
+  foodTerm: z.string().trim().max(60).nullish(),
+  skipIfLogged: z.boolean().optional(),
+  enabled: z.boolean().optional(),
+});

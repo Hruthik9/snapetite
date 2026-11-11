@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { Download, Target, Trash2 } from "lucide-react";
+import { Bell, Download, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/shell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,6 +76,10 @@ export default function SettingsPage() {
             <Field label="Daily water goal (ml)"><Input key={String(prefs.water_goal_ml ?? "")} inputMode="numeric" defaultValue={String(prefs.water_goal_ml ?? 2500)} onBlur={(e) => Number(e.target.value) >= 250 && setPref({ waterGoalMl: Math.round(Number(e.target.value)) })} /></Field>
           </CardContent>
         </Card>
+        <Link href="/reminders" className="tap flex items-center gap-3 rounded-[var(--radius)] border border-border/60 bg-card p-4 shadow-card">
+          <Bell className="h-5 w-5" />
+          <span className="flex-1"><span className="block text-sm font-semibold">Reminders & notifications</span><span className="block text-xs text-fg-muted">Creatine, water, meals, weigh-ins</span></span>
+        </Link>
         <Card id="portions" className="scroll-mt-20">
           <CardHeader><CardTitle>Portion accuracy</CardTitle></CardHeader>
           <CardContent className="space-y-4 pt-3">

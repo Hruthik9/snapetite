@@ -634,3 +634,52 @@ test("edit a logged meal's ingredients and update the same diary entry", async (
   expect(patch.items[0].quantity).toBe(200);
   expect(calls.some((c) => c.url === "/api/diary/log")).toBe(false); // no duplicate entry
 });
+
+test("reminders: add the creatine preset; quick-log opens your creatine ready to log", async ({ page, request }) => {
+  const calls = await stubApi(page);
+  const list: Record<string, unknown>[] = [];
+  await page.route("**/api/reminders**", async (r) => {
+    const req = r.request();
+    if (req.method() === "POST") {
+      const b = JSON.parse(req.postData()!);
+      calls.push({ url: "/api/reminders", method: "POST", body: b });
+      const row = { id: "r1", ...b, enabled: true };
+      list.push(row);
+      return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(row) });
+    }
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, reminders: list }) });
+  });
+  await login(page);
+  await page.goto("/reminders");
+  await expect(page.getByRole("region", { name: "Push notifications" })).toBeVisible();
+  await page.getByRole("region", { name: "Quick add" }).getByRole("button", { name: /Creatine/ }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Creatine");
+  await page.getByRole("button", { name: "Save reminder" }).click();
+  await expect.poll(() => calls.find((c) => c.url === "/api/reminders")?.body).toMatchObject({ title: "Creatine", timeOfDay: "09:00", foodTerm: "creatine", days: [0, 1, 2, 3, 4, 5, 6] });
+  await expect(page.getByRole("region", { name: "Your reminders" }).getByText("9:00 AM")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Home Screen shortcuts" }).getByText("Log creatine")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/18-reminders.png", fullPage: true });
+
+  // tapping the notification → one-tap log screen with YOUR creatine
+  const creatine = { ...yogurt, key: "p:cr", productId: "55555555-5555-4555-8555-555555555555", name: "Micronized Creatine Monohydrate", brand: null, barcode: null, defaultFor: ["creatine"], basis: { servingSize: 5, servingUnit: "g", servingLabel: "1 scoop (5 g)", servingSizeG: 5, portions: [], nutrients: n({ energy_kcal: 0 }) } };
+  await page.route("**/api/foods/search**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ personal: [creatine], recipes: [], meals: [], external: [], failedSources: [] }) }));
+  await page.goto("/quick-log?term=creatine&r=r1");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Micronized Creatine Monohydrate")).toBeVisible();
+  await dialog.getByRole("button", { name: /^Log/ }).click();
+  await expect.poll(() => calls.find((c) => c.url === "/api/diary/log")?.body).toMatchObject({ ref: { kind: "product", productId: creatine.productId }, quantity: 1, unit: "serving" });
+  await page.waitForURL("**/home");
+
+  // the cron endpoint refuses callers without the shared secret
+  const res = await request.post("/api/push/cron");
+  expect(res.status()).toBe(401);
+});
+
+test("quick-log water logs a glass in one tap", async ({ page }) => {
+  const calls = await stubApi(page);
+  await login(page);
+  await page.goto("/quick-log?term=water");
+  await page.getByRole("button", { name: "250 ml" }).click();
+  await expect.poll(() => calls.find((c) => c.url.startsWith("/api/water") && c.method === "POST")?.body).toMatchObject({ amountMl: 250 });
+  await page.waitForURL("**/home");
+});

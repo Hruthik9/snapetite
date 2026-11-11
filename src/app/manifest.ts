@@ -20,6 +20,8 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Scan food", url: "/scan", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Describe a meal", url: "/describe", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Log water", url: "/quick-log?term=water", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
       { name: "Diary", url: "/diary", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };

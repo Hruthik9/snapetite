@@ -580,3 +580,36 @@ export const foodDefaults = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.termKey] })],
 );
+
+/** Web Push endpoints (one per installed device/browser). */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    userAgent: text("user_agent"),
+    createdAt: ts("created_at"),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("push_subscriptions_endpoint_uq").on(t.endpoint)],
+);
+
+/** Scheduled reminders ("Creatine · 9:00 · every day"). Sent by /api/push/cron. */
+export const reminders = pgTable("reminders", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: userId(),
+  title: text("title").notNull(),
+  body: text("body"),
+  timeOfDay: text("time_of_day").notNull(), // "HH:MM" local
+  days: integer("days").array().notNull().default(sql`'{0,1,2,3,4,5,6}'::int[]`), // 0 = Sunday
+  timezone: text("timezone").notNull().default("UTC"),
+  foodTerm: text("food_term"), // e.g. "creatine" → one-tap log screen
+  skipIfLogged: boolean("skip_if_logged").notNull().default(true),
+  enabled: boolean("enabled").notNull().default(true),
+  lastSentOn: date("last_sent_on"), // local date of the last send (prevents duplicates)
+  createdAt: ts("created_at"),
+  updatedAt: ts("updated_at"),
+});
