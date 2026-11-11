@@ -3,7 +3,24 @@ import { GoogleGenAI } from "@google/genai";
 import { log } from "../log";
 import { AIError, parseStructured, toStrictJsonSchema, type AIProvider, type StructuredRequest, type StructuredResult } from "./provider";
 
-const FALLBACK_MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
+const FALLBACK_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3-flash-preview",
+  "gemini-3.5-flash",
+  "gemini-3.1-flash-lite",
+];
+
+function extractCleanError(raw: string): string {
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed?.error?.message) return parsed.error.message;
+  } catch {
+    const m = raw.match(/"message"\s*:\s*"([^"]+)"/);
+    if (m?.[1]) return m[1];
+  }
+  return raw;
+}
 
 export class GeminiProvider implements AIProvider {
   readonly name = "gemini" as const;
@@ -73,7 +90,7 @@ export class GeminiProvider implements AIProvider {
     }
 
     if (!text) {
-      throw new AIError(`Gemini request failed: ${lastErrorMsg}`, "provider_error");
+      throw new AIError(`Gemini request failed: ${extractCleanError(lastErrorMsg)}`, "provider_error");
     }
 
     const data = parseStructured(text, req.schema);
