@@ -70,7 +70,7 @@ export async function requireLink(supabase: SupabaseClient, coachId: string, cli
     if (missingTable(error.code)) throw new ApiError(503, "coaching_unavailable", "Run the coaching SQL in Supabase first.");
     dbError(error);
   }
-  if (!data) throw new ApiError(404, "not_found", "This person isn't one of your clients.");
+  if (!data) throw new ApiError(404, "not_found", "Client not found — no client added, or they stopped sharing.");
   return { clientId: data.client_id as string, canEditGoals: data.can_edit_goals as boolean, createdAt: data.created_at as string };
 }
 

@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO } from "date-fns";
-import { ChevronLeft, ChevronRight, Droplets, Lock, MessageSquare, Send, Target, UserMinus, Utensils } from "lucide-react";
+import { ChevronLeft, ChevronRight, Droplets, Lock, MessageSquare, Send, Target, UserMinus, Users, Utensils } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/shell";
 import { GoalsEditor } from "@/components/app/goals-editor";
@@ -13,7 +14,7 @@ import { Textarea } from "@/components/ui/input";
 import { Alert, EmptyState, Skeleton } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { MacroInline } from "@/components/nutrition/visuals";
-import { api, errorMessage } from "@/lib/client/api";
+import { api, ApiClientError, errorMessage } from "@/lib/client/api";
 import { UNIT_LABELS, type Unit } from "@/lib/nutrition/units";
 import { MEAL_LABELS, MEAL_TYPES, type DiaryEntry, type Goals } from "@/lib/types";
 import type { Nutrients } from "@/lib/nutrition/nutrients";
@@ -91,16 +92,21 @@ export default function ClientPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const date = sp.get("date");
-  const q = useQuery({ queryKey: ["coach-client", clientId, date], queryFn: () => api<ClientView>(`/api/coach/clients/${clientId}${date ? `?date=${date}` : ""}`) });
-  const notes = useQuery({ queryKey: ["coach-notes", clientId], queryFn: () => api<Note[]>(`/api/coach/clients/${clientId}/messages`) });
+  const q = useQuery({ queryKey: ["coach-client", clientId, date], queryFn: () => api<ClientView>(`/api/coach/clients/${clientId}${date ? `?date=${date}` : ""}`), retry: false });
+  const v = q.data;
+  const notes = useQuery({ queryKey: ["coach-notes", clientId], queryFn: () => api<Note[]>(`/api/coach/clients/${clientId}/messages`), enabled: Boolean(v) });
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
 
-  const v = q.data;
+  const err = q.error instanceof ApiClientError ? q.error : null;
+  const isNotFound = err?.status === 404;
+  const isCoachOff = err?.status === 403 && err.code === "coach_required";
   const shown = v?.date ?? date ?? "";
   const go = (d: string) => router.replace(`/coach/${clientId}?date=${d}`);
   const name = v?.client.name ?? "Client";
+  const headerTitle = isNotFound ? "Client not found" : isCoachOff ? "Coach mode is off" : name;
+  const headerSubtitle = v && shown ? format(parseISO(shown), "EEEE, MMMM d") : " ";
   const g = v?.day.goals;
   const t = v?.day.totals;
 
@@ -118,10 +124,10 @@ export default function ClientPage() {
   return (
     <div>
       <PageHeader
-        title={name}
-        subtitle={shown ? format(parseISO(shown), "EEEE, MMMM d") : " "}
+        title={headerTitle}
+        subtitle={headerSubtitle}
         back="/coach"
-        action={shown ? (
+        action={v && shown ? (
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="icon" aria-label="Previous day" onClick={() => go(format(addDays(parseISO(shown), -1), "yyyy-MM-dd"))}><ChevronLeft className="h-5 w-5" /></Button>
             <Button variant="ghost" size="icon" aria-label="Next day" onClick={() => go(format(addDays(parseISO(shown), 1), "yyyy-MM-dd"))}><ChevronRight className="h-5 w-5" /></Button>
@@ -129,7 +135,27 @@ export default function ClientPage() {
         ) : undefined}
       />
       <div className="space-y-4 px-5 pb-10">
-        {q.isError && <Alert tone="danger">{errorMessage(q.error)}</Alert>}
+        {q.isError && isNotFound && (
+          <Card>
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="Client not found"
+              body={err?.message || "No client was added for this link, or they were removed / stopped sharing."}
+              action={<Button size="sm" asChild><Link href="/coach">Back to Clients</Link></Button>}
+            />
+          </Card>
+        )}
+        {q.isError && isCoachOff && (
+          <Card>
+            <EmptyState
+              icon={<Lock className="h-5 w-5" />}
+              title="Coach mode is off"
+              body={err?.message || "Enable Coach mode in Settings → Account to view clients."}
+              action={<Button size="sm" asChild><Link href="/settings#account">Open Settings</Link></Button>}
+            />
+          </Card>
+        )}
+        {q.isError && !isNotFound && !isCoachOff && <Alert tone="danger">{errorMessage(q.error)}</Alert>}
         {q.isLoading && <Skeleton className="h-40 w-full rounded-[22px]" />}
         {v && t && (
           <>
