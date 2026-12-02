@@ -101,6 +101,7 @@ export const userProfiles = pgTable("user_profiles", {
   maintenanceMethod: text("maintenance_method"), // calculated | manual | adaptive
   maintenanceKcal: doublePrecision("maintenance_kcal"), // used when method is manual/adaptive
   weeklyRateKg: doublePrecision("weekly_rate_kg"),
+  isCoach: boolean("is_coach").notNull().default(false),
   timezone: text("timezone").notNull().default("UTC"),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   createdAt: ts("created_at"),

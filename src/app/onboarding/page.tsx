@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronLeft, Check, Flame, Wheat, Drumstick, Droplet, TrendingDown, TrendingUp, Minus, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ChevronLeft, Check, Flame, Wheat, Drumstick, Droplet, TrendingDown, TrendingUp, Minus, SlidersHorizontal, Sparkles, User, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
@@ -13,20 +13,28 @@ import { GoalsEditor } from "@/components/app/goals-editor";
 import { useProfile } from "@/lib/client/hooks";
 import { api, errorMessage } from "@/lib/client/api";
 import { ACTIVITY_LABELS, ageFromBirthDate, calculateGoals, type ActivityLevel, type GoalType, type Sex } from "@/lib/nutrition/goals";
+import { isPrimaryCoachEmail } from "@/lib/coaching";
 import { cn, fmt, today, KG_PER_LB, CM_PER_IN } from "@/lib/utils";
 
-type Step = "name" | "sex" | "activity" | "body" | "birth" | "goal" | "target" | "speed" | "plan";
+type Step = "name" | "sex" | "activity" | "body" | "birth" | "goal" | "target" | "speed" | "coach" | "plan";
 
 export default function Onboarding() {
   const prof = useProfile();
   if (prof.isLoading) return <div className="grid min-h-dvh place-items-center text-sm text-fg-muted">Loading…</div>;
-  return <OnboardingFlow profile={prof.data?.profile ?? null} imperial={prof.data?.preferences?.unit_system === "imperial"} />;
+  return (
+    <OnboardingFlow
+      profile={prof.data?.profile ?? null}
+      imperial={prof.data?.preferences?.unit_system === "imperial"}
+      initialIsCoach={prof.data?.isCoach ?? (isPrimaryCoachEmail(prof.data?.email) ? true : null)}
+    />
+  );
 }
 
-function initialForm(p: Record<string, unknown> | null, imperial: boolean) {
+function initialForm(p: Record<string, unknown> | null, imperial: boolean, initialIsCoach: boolean | null) {
   const h = (p?.height_cm as number | null) ?? null;
   const w = (p?.weight_kg as number | null) ?? null;
   const tw = (p?.target_weight_kg as number | null) ?? null;
+  const isCoach: boolean | null = initialIsCoach ? true : p?.onboarded_at ? false : null;
   return {
     displayName: (p?.display_name as string) ?? "",
     birthDate: (p?.birth_date as string) ?? "",
@@ -39,6 +47,7 @@ function initialForm(p: Record<string, unknown> | null, imperial: boolean) {
     goal: ((p?.goal_type as GoalType) ?? "") as GoalType | "",
     targetWeight: tw ? String(Math.round((imperial ? tw / KG_PER_LB : tw) * 10) / 10) : "",
     rate: p?.weekly_rate_kg ? String(Math.abs(p.weekly_rate_kg as number)) : "0.5",
+    isCoach,
   };
 }
 
@@ -55,12 +64,12 @@ function Option({ on, onClick, title, hint, icon }: { on: boolean; onClick: () =
   );
 }
 
-function OnboardingFlow({ profile, imperial }: { profile: Record<string, unknown> | null; imperial: boolean }) {
+function OnboardingFlow({ profile, imperial, initialIsCoach }: { profile: Record<string, unknown> | null; imperial: boolean; initialIsCoach: boolean | null }) {
   const router = useRouter();
   const qc = useQueryClient();
   const [stepIdx, setStepIdx] = useState(0);
   const [units, setUnits] = useState<"metric" | "imperial">(imperial ? "imperial" : "metric");
-  const [f, setF] = useState(() => initialForm(profile, imperial));
+  const [f, setF] = useState(() => initialForm(profile, imperial, initialIsCoach));
   const [busy, setBusy] = useState(false);
   const [customize, setCustomize] = useState(false);
   const [now] = useState(() => Date.now());
@@ -68,7 +77,7 @@ function OnboardingFlow({ profile, imperial }: { profile: Record<string, unknown
   const steps: Step[] = useMemo(() => {
     const s: Step[] = ["name", "sex", "activity", "body", "birth", "goal"];
     if (f.goal === "lose" || f.goal === "gain") s.push("target", "speed");
-    s.push("plan");
+    s.push("coach", "plan");
     return s;
   }, [f.goal]);
   const step = steps[Math.min(stepIdx, steps.length - 1)];
@@ -89,6 +98,7 @@ function OnboardingFlow({ profile, imperial }: { profile: Record<string, unknown
     goal: Boolean(f.goal),
     target: !targetKg || (targetKg >= 25 && targetKg <= 400 && (f.goal === "lose" ? targetKg < weightKg : targetKg > weightKg)),
     speed: Number(f.rate) > 0,
+    coach: f.isCoach !== null,
     plan: true,
   };
 
@@ -104,6 +114,7 @@ function OnboardingFlow({ profile, imperial }: { profile: Record<string, unknown
       json: {
         displayName: f.displayName || null, birthDate: f.birthDate || null, sex: f.sex || null, heightCm: Math.round(heightCm * 10) / 10, weightKg: Math.round(weightKg * 10) / 10,
         activityLevel: f.activity || null, goalType: f.goal || null, targetWeightKg: targetKg, weeklyRateKg: rateKg, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        isCoach: Boolean(f.isCoach),
       },
     });
     await api("/api/preferences", { method: "PATCH", json: { unitSystem: units } });
@@ -144,6 +155,7 @@ function OnboardingFlow({ profile, imperial }: { profile: Record<string, unknown
     goal: ["What is your goal?", "This helps us generate a plan for your calorie intake."],
     target: ["What is your desired weight?", "Optional — you can change it any time."],
     speed: ["How fast do you want to reach your goal?", f.goal === "lose" ? "Slower is easier to sustain and protects muscle." : "Slow gains limit fat gain."],
+    coach: ["Are you a coach?", "Coaches can invite clients, view their logs, and set daily targets."],
     plan: ["Congratulations, your custom plan is ready!", goalDate && targetKg ? `You could reach ${fmt(units === "metric" ? targetKg : targetKg / KG_PER_LB, 1)} ${wUnit} by ${goalDate}.` : "Here are your daily recommendations."],
   };
 
@@ -201,6 +213,24 @@ function OnboardingFlow({ profile, imperial }: { profile: Record<string, unknown
                 {(f.goal === "lose" ? ["0.25", "0.5", "0.75", "1"] : ["0.1", "0.25", "0.5"]).map((r) => (
                   <Option key={r} on={f.rate === r} onClick={() => setF({ ...f, rate: r })} title={`${units === "metric" ? r : fmt(Number(r) / KG_PER_LB, 1)} ${wUnit} per week`} hint={r === "0.5" || r === "0.25" ? "Recommended" : r === "1" ? "Aggressive — harder to sustain" : undefined} />
                 ))}
+              </div>
+            )}
+            {step === "coach" && (
+              <div className="space-y-3">
+                <Option
+                  on={f.isCoach === true}
+                  icon={<Users className="h-5 w-5" />}
+                  onClick={() => setF({ ...f, isCoach: true })}
+                  title="Yes, I'm a coach"
+                  hint="Activates Coaching · my clients so you can invite and guide clients"
+                />
+                <Option
+                  on={f.isCoach === false}
+                  icon={<User className="h-5 w-5" />}
+                  onClick={() => setF({ ...f, isCoach: false })}
+                  title="No, just tracking for myself"
+                  hint="You can turn Coach mode on later in Settings → Account"
+                />
               </div>
             )}
             {step === "plan" && plan && (

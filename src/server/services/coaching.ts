@@ -8,6 +8,7 @@ import { adminClient, pushConfigured, sendPush, type PushPayload, type PushSub }
 import { daily, goalsOn, range } from "./analytics";
 import { dayStatus, todayIn } from "@/lib/coaching";
 import { addDays, format, parseISO } from "date-fns";
+import { isPrimaryCoachEmail } from "@/lib/coaching";
 
 /**
  * CoachingService.
@@ -19,6 +20,25 @@ import { addDays, format, parseISO } from "date-fns";
  */
 
 export const missingTable = (code?: string) => code === "42P01" || code === "PGRST205" || code === "PGRST202" || code === "42883";
+export const missingColumn = (code?: string) => code === "42703" || code === "PGRST204";
+
+/** Returns true if the account has Coach mode enabled (or is the primary owner account). */
+export async function isCoachAccount(supabase: SupabaseClient, user: { id: string; email?: string | null }): Promise<boolean> {
+  if (isPrimaryCoachEmail(user.email)) return true;
+  const { data, error } = await supabase.from("user_profiles").select("is_coach").eq("id", user.id).maybeSingle();
+  if (error) {
+    if (missingColumn(error.code)) return false;
+    dbError(error);
+  }
+  return Boolean(data?.is_coach);
+}
+
+/** Rejects requests from non-coach accounts with 403 coach_required. */
+export async function requireCoach(supabase: SupabaseClient, user: { id: string; email?: string | null }): Promise<void> {
+  if (!(await isCoachAccount(supabase, user))) {
+    throw new ApiError(403, "coach_required", "Coach mode isn't enabled on your account. Turn it on in Settings → Account.");
+  }
+}
 
 export function newInviteCode(): string {
   return randomBytes(12).toString("base64url"); // 16 chars, 96 bits

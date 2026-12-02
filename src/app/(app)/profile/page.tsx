@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge, Skeleton } from "@/components/ui/misc";
 import { useProfile } from "@/lib/client/hooks";
+import { isPrimaryCoachEmail } from "@/lib/coaching";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { db } from "@/lib/client/offline-db";
 import { fmt } from "@/lib/utils";
@@ -31,7 +32,9 @@ export default function ProfilePage() {
   const router = useRouter();
   const prof = p.data?.profile;
   const g = p.data?.goals as Record<string, number> | null | undefined;
+  const isCoach = Boolean(p.data?.isCoach || isPrimaryCoachEmail(p.data?.email));
   const name = (prof?.display_name as string) || p.data?.email?.split("@")[0] || "";
+  const links = LINKS.filter((l) => l.href !== "/coach" || isCoach);
 
   async function signOut() {
     await supabaseBrowser().auth.signOut();
@@ -60,7 +63,7 @@ export default function ProfilePage() {
           </Card>
         )}
         <Card className="divide-y divide-border overflow-hidden">
-          {LINKS.map((l) => (
+          {links.map((l) => (
             <Link key={l.href} href={l.href} className="flex items-center gap-3 px-4 py-3.5 active:bg-muted">
               <l.icon className="h-5 w-5 text-fg-muted" /><span className="flex-1 font-medium">{l.label}</span><ChevronRight className="h-4 w-4 text-fg-subtle" />
             </Link>

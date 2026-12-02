@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { daily, range } from "./services/analytics";
+import { isCoachAccount, requireCoach } from "./services/coaching";
 import { getEntries } from "./services/diary";
 
 /**
@@ -42,5 +43,29 @@ describe("coach reads are scoped to one user", () => {
     const { client, calls } = recorder();
     await getEntries(client, "2026-12-02", "2026-12-02");
     expect(calls[0].filters.find(([c]) => c === "user_id")).toBeUndefined();
+  });
+});
+
+describe("coach role gating", () => {
+  const clientWithCoachFlag = (isCoach: boolean | null) =>
+    ({
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: () => Promise.resolve({ data: isCoach === null ? null : { is_coach: isCoach }, error: null }),
+          }),
+        }),
+      }),
+    }) as unknown as SupabaseClient;
+
+  it("allows hruthik.mani23@gmail.com automatically", async () => {
+    await expect(isCoachAccount(clientWithCoachFlag(false), { id: "u1", email: "hruthik.mani23@gmail.com" })).resolves.toBe(true);
+    await expect(requireCoach(clientWithCoachFlag(false), { id: "u1", email: "Hruthik.Mani23@gmail.com" })).resolves.toBeUndefined();
+  });
+
+  it("blocks regular users unless is_coach is true", async () => {
+    await expect(isCoachAccount(clientWithCoachFlag(false), { id: "u2", email: "user@example.com" })).resolves.toBe(false);
+    await expect(requireCoach(clientWithCoachFlag(false), { id: "u2", email: "user@example.com" })).rejects.toMatchObject({ status: 403, code: "coach_required" });
+    await expect(isCoachAccount(clientWithCoachFlag(true), { id: "u2", email: "user@example.com" })).resolves.toBe(true);
   });
 });

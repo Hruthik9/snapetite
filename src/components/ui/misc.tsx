@@ -19,12 +19,12 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={cn("animate-pulse rounded-xl bg-muted", className)} />;
 }
 
-export function Switch({ checked, onCheckedChange, ...p }: { checked: boolean; onCheckedChange: (v: boolean) => void; id?: string; "aria-label"?: string }) {
+export function Switch({ checked, onCheckedChange, ...p }: { checked: boolean; onCheckedChange: (v: boolean) => void; id?: string; disabled?: boolean; "aria-label"?: string }) {
   return (
     <SwitchPrimitive.Root
       checked={checked}
       onCheckedChange={onCheckedChange}
-      className="relative h-7 w-12 shrink-0 rounded-full bg-border transition data-[state=checked]:bg-accent"
+      className="relative h-7 w-12 shrink-0 rounded-full bg-border transition data-[state=checked]:bg-accent disabled:opacity-50"
       {...p}
     >
       <SwitchPrimitive.Thumb className="block h-6 w-6 translate-x-0.5 rounded-full bg-white shadow transition data-[state=checked]:translate-x-[22px]" />

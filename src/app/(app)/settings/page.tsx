@@ -14,6 +14,7 @@ import { Segmented, Switch, Alert } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { useProfile, useQueue } from "@/lib/client/hooks";
 import { api, errorMessage } from "@/lib/client/api";
+import { isPrimaryCoachEmail } from "@/lib/coaching";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { db } from "@/lib/client/offline-db";
 import { syncNow } from "@/lib/client/sync";
@@ -25,6 +26,8 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const queue = useQueue();
   const prefs = (p.data?.preferences ?? {}) as Record<string, unknown>;
+  const primaryCoach = isPrimaryCoachEmail(p.data?.email);
+  const isCoach = Boolean(p.data?.isCoach || primaryCoach);
   const [pw, setPw] = useState("");
   const [del, setDel] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -36,6 +39,15 @@ export default function SettingsPage() {
       qc.invalidateQueries({ queryKey: ["profile"] });
       qc.invalidateQueries({ queryKey: ["daily"] });
     } catch (e) { toast.error(errorMessage(e)); }
+  }
+  async function setCoachMode(v: boolean) {
+    setBusy("coach");
+    try {
+      await api("/api/profile", { method: "PATCH", json: { isCoach: v } });
+      await qc.invalidateQueries({ queryKey: ["profile"] });
+      toast.success(v ? "Coach mode enabled — open Coaching from Profile" : "Coach mode turned off");
+    } catch (e) { toast.error(errorMessage(e)); }
+    finally { setBusy(null); }
   }
   async function changePassword() {
     if (pw.length < 8) return toast.error("Use at least 8 characters");
@@ -110,9 +122,25 @@ export default function SettingsPage() {
             <Button variant="secondary" size="sm" onClick={async () => { const r = await syncNow(); toast(r.remaining ? `${r.remaining} still pending` : "All synced"); qc.invalidateQueries({ queryKey: ["diary"] }); }}>Sync now</Button>
           </CardContent>
         </Card>
-        <Card>
+        <Card id="account" className="scroll-mt-20">
           <CardHeader><CardTitle>Account</CardTitle></CardHeader>
           <CardContent className="space-y-4 pt-3">
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                <span className="block text-sm font-medium">Coach mode</span>
+                <span className="block text-xs text-fg-muted">
+                  {primaryCoach
+                    ? "Always active for your account."
+                    : "Show Coaching · my clients in Profile so you can invite clients, view their logs, and set targets."}
+                </span>
+              </span>
+              <Switch
+                checked={isCoach}
+                disabled={primaryCoach || busy === "coach"}
+                onCheckedChange={setCoachMode}
+                aria-label="Coach mode"
+              />
+            </label>
             <Field label="New password"><Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
             <Button variant="secondary" onClick={changePassword} loading={busy === "pw"}>Change password</Button>
             <div className="flex flex-wrap gap-2">

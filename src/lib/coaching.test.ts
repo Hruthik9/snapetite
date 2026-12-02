@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayStatus, describeTargetChange, INVITE_CODE_RE, inviteUrl, pushPreview, todayIn } from "./coaching";
+import { dayStatus, describeTargetChange, INVITE_CODE_RE, inviteUrl, isPrimaryCoachEmail, pushPreview, todayIn } from "./coaching";
 
 describe("coaching helpers", () => {
   it("describes only the targets that changed", () => {
@@ -36,5 +36,12 @@ describe("coaching helpers", () => {
     const long = pushPreview("x".repeat(300));
     expect(long.length).toBe(140);
     expect(long.endsWith("…")).toBe(true);
+  });
+
+  it("identifies the primary coach email case-insensitively", () => {
+    expect(isPrimaryCoachEmail("hruthik.mani23@gmail.com")).toBe(true);
+    expect(isPrimaryCoachEmail(" Hruthik.Mani23@GMAIL.COM ")).toBe(true);
+    expect(isPrimaryCoachEmail("other@example.com")).toBe(false);
+    expect(isPrimaryCoachEmail(null)).toBe(false);
   });
 });

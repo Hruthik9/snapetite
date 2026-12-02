@@ -16,9 +16,15 @@ Let a coach (you) see a client's logs, set their targets and send them notes.
 
 Coaches can never log food, edit entries or see anything of an unlinked user.
 
+## Who gets Coaching tools
+
+- **Invite / manage clients (`/coach`)** is enabled automatically for `hruthik.mani23@gmail.com`.
+- New users are asked **"Are you a coach?"** during onboarding (`/onboarding`). Only users who answer **Yes** (or turn on **Coach mode** later in **Settings → Account**) see **Coaching · my clients** in their Profile and can create invites.
+- Non-coaches can still receive invite links, manage sharing (`/sharing`), and read coach notes (`/inbox`).
+
 ## Setup (one time)
 
-- Run `supabase/migrations/20261202172701_coach_sharing.sql` in the Supabase SQL editor (safe to re-run).
+- Run `supabase/migrations/20261202172701_coach_sharing.sql` and `supabase/migrations/20261202181500_coach_role.sql` in the Supabase SQL editor (safe to re-run).
 - `SUPABASE_SERVICE_ROLE_KEY` must be set in Vercel (same key as push notifications).
 - Push notifications for notes/targets use the existing VAPID setup (docs/PUSH.md). Without it, notes still appear in the inbox.
 

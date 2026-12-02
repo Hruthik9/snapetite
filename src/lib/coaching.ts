@@ -1,5 +1,11 @@
 /** Coaching helpers shared by the server and the UI (pure functions). */
 
+export const PRIMARY_COACH_EMAIL = "hruthik.mani23@gmail.com";
+
+export function isPrimaryCoachEmail(email: string | null | undefined): boolean {
+  return (email ?? "").trim().toLowerCase() === PRIMARY_COACH_EMAIL;
+}
+
 export interface TargetLike {
   calorieTargetKcal: number;
   proteinG: number;

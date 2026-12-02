@@ -11,6 +11,8 @@ import { Field, Input } from "@/components/ui/input";
 import { Alert, Badge, EmptyState, Skeleton } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
 import { api, errorMessage } from "@/lib/client/api";
+import { useProfile } from "@/lib/client/hooks";
+import { isPrimaryCoachEmail } from "@/lib/coaching";
 import { cn, fmt } from "@/lib/utils";
 
 interface ClientCard {
@@ -86,11 +88,27 @@ function InviteSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (o: 
 
 export default function CoachPage() {
   const qc = useQueryClient();
+  const prof = useProfile();
+  const isCoach = Boolean(prof.data?.isCoach || isPrimaryCoachEmail(prof.data?.email));
   const [inviteOpen, setInviteOpen] = useState(false);
-  const clients = useQuery({ queryKey: ["coach-clients"], queryFn: () => api<{ available: boolean; clients: ClientCard[] }>("/api/coach/clients"), refetchInterval: 60_000 });
-  const invites = useQuery({ queryKey: ["coach-invites"], queryFn: () => api<{ available: boolean; invites: Invite[] }>("/api/coach/invites") });
+  const [enabling, setEnabling] = useState(false);
+  const clients = useQuery({ queryKey: ["coach-clients"], queryFn: () => api<{ available: boolean; clients: ClientCard[] }>("/api/coach/clients"), enabled: isCoach, refetchInterval: 60_000 });
+  const invites = useQuery({ queryKey: ["coach-invites"], queryFn: () => api<{ available: boolean; invites: Invite[] }>("/api/coach/invites"), enabled: isCoach });
   const list = clients.data?.clients ?? [];
   const pending = invites.data?.invites ?? [];
+
+  async function enableCoach() {
+    setEnabling(true);
+    try {
+      await api("/api/profile", { method: "PATCH", json: { isCoach: true } });
+      await qc.invalidateQueries({ queryKey: ["profile"] });
+      toast.success("Coach mode enabled");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setEnabling(false);
+    }
+  }
 
   async function cancel(inv: Invite) {
     try {
@@ -103,13 +121,23 @@ export default function CoachPage() {
 
   return (
     <div>
-      <PageHeader title="Clients" subtitle="People who share their logs with you" back="/profile" action={<Button size="sm" onClick={() => setInviteOpen(true)}><UserPlus className="h-4 w-4" /> Invite</Button>} />
+      <PageHeader title="Clients" subtitle="People who share their logs with you" back="/profile" action={isCoach ? <Button size="sm" onClick={() => setInviteOpen(true)}><UserPlus className="h-4 w-4" /> Invite</Button> : undefined} />
       <div className="space-y-4 px-5 pb-10">
-        {(clients.data?.available === false || invites.data?.available === false) && <Alert tone="warn" title="One-time setup needed">Run the coaching SQL in Supabase, then reload.</Alert>}
-        {clients.isError && <Alert tone="danger">{errorMessage(clients.error)}</Alert>}
-        {clients.isLoading && <Skeleton className="h-24 w-full rounded-[22px]" />}
+        {!prof.isLoading && !isCoach && (
+          <Card>
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="Coach mode is off"
+              body="Turn on Coach mode to invite clients, view their nutrition logs, and set targets. You can manage this any time in Settings → Account."
+              action={<Button size="sm" loading={enabling} onClick={enableCoach}>Enable Coach mode</Button>}
+            />
+          </Card>
+        )}
+        {(prof.isLoading || (isCoach && clients.isLoading)) && <Skeleton className="h-24 w-full rounded-[22px]" />}
+        {isCoach && (clients.data?.available === false || invites.data?.available === false) && <Alert tone="warn" title="One-time setup needed">Run the coaching SQL in Supabase, then reload.</Alert>}
+        {isCoach && clients.isError && <Alert tone="danger">{errorMessage(clients.error)}</Alert>}
 
-        {!clients.isLoading && clients.data?.available !== false && list.length === 0 && (
+        {isCoach && !clients.isLoading && clients.data?.available !== false && list.length === 0 && (
           <Card>
             <EmptyState icon={<Users className="h-5 w-5" />} title="No clients yet" body="Invite someone. Once they accept, their meals, totals and progress show up here." action={<Button size="sm" onClick={() => setInviteOpen(true)}><UserPlus className="h-4 w-4" /> Invite a client</Button>} />
           </Card>

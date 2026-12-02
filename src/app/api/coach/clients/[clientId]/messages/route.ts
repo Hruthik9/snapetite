@@ -2,13 +2,14 @@ import { z } from "zod";
 import { LIMITS, dbError, parseJson, route } from "@/server/http";
 import { coachNoteInput } from "@/lib/validation";
 import { pushPreview } from "@/lib/coaching";
-import { coachDataClient, displayName, notifyUser, requireLink } from "@/server/services/coaching";
+import { coachDataClient, displayName, notifyUser, requireCoach, requireLink } from "@/server/services/coaching";
 
 const uuid = z.string().uuid();
 
 /** GET /api/coach/clients/:clientId/messages — notes I've sent this client (newest first). */
 export const GET = route<{ clientId: string }>(
   async ({ supabase, user, params }) => {
+    await requireCoach(supabase, user);
     const clientId = uuid.parse(params.clientId);
     const { data, error } = await supabase
       .from("coach_messages")
@@ -26,6 +27,7 @@ export const GET = route<{ clientId: string }>(
 /** POST /api/coach/clients/:clientId/messages — send a note; the client gets a push notification. */
 export const POST = route<{ clientId: string }>(
   async ({ req, supabase, user, params }) => {
+    await requireCoach(supabase, user);
     const clientId = uuid.parse(params.clientId);
     await requireLink(supabase, user.id, clientId);
     const { body } = await parseJson(req, coachNoteInput);

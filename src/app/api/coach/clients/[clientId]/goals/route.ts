@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { ApiError, LIMITS, dbError, parseJson, route } from "@/server/http";
 import { goalsInput } from "@/lib/validation";
 import { describeTargetChange, todayIn } from "@/lib/coaching";
-import { coachDataClient, currentGoals, displayName, myClients, notifyUser, requireLink } from "@/server/services/coaching";
+import { coachDataClient, currentGoals, displayName, myClients, notifyUser, requireCoach, requireLink } from "@/server/services/coaching";
 
 /**
  * POST /api/coach/clients/:clientId/goals — set a client's daily targets (from today in their timezone).
@@ -11,6 +11,7 @@ import { coachDataClient, currentGoals, displayName, myClients, notifyUser, requ
  */
 export const POST = route<{ clientId: string }>(
   async ({ req, supabase, user, params }) => {
+    await requireCoach(supabase, user);
     const clientId = z.string().uuid().parse(params.clientId);
     const link = await requireLink(supabase, user.id, clientId);
     if (!link.canEditGoals) throw new ApiError(403, "goals_locked", "This client has turned off target changes by coaches.");

@@ -165,6 +165,7 @@ export const profileInput = z.object({
   maintenanceMethod: z.enum(["calculated", "manual", "adaptive"]).nullish(),
   maintenanceKcal: z.number().min(1000).max(6000).nullish(),
   timezone: z.string().max(60).optional(),
+  isCoach: z.boolean().optional(),
   completeOnboarding: z.boolean().optional(),
 });
 

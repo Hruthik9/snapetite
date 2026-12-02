@@ -1,7 +1,7 @@
 import { ApiError, LIMITS, dbError, parseJson, route } from "@/server/http";
 import { inviteInput } from "@/lib/validation";
 import { inviteUrl } from "@/lib/coaching";
-import { missingTable, newInviteCode } from "@/server/services/coaching";
+import { missingTable, newInviteCode, requireCoach } from "@/server/services/coaching";
 
 const toInvite = (r: Record<string, unknown>, origin: string) => ({
   id: r.id as string,
@@ -15,7 +15,8 @@ const toInvite = (r: Record<string, unknown>, origin: string) => ({
 
 /** GET /api/coach/invites — invites I've sent that haven't been accepted yet. */
 export const GET = route(
-  async ({ req, supabase }) => {
+  async ({ req, supabase, user }) => {
+    await requireCoach(supabase, user);
     const { data, error } = await supabase
       .from("coach_invites")
       .select("*")
@@ -34,7 +35,8 @@ export const GET = route(
 
 /** POST /api/coach/invites — create a one-time invite link (valid 14 days). */
 export const POST = route(
-  async ({ req, supabase }) => {
+  async ({ req, supabase, user }) => {
+    await requireCoach(supabase, user);
     const b = await parseJson(req, inviteInput);
     const { count } = await supabase
       .from("coach_invites")

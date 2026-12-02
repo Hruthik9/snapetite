@@ -1,10 +1,11 @@
 import { LIMITS, route } from "@/server/http";
-import { clientToday, coachDataClient, myClients } from "@/server/services/coaching";
+import { clientToday, coachDataClient, myClients, requireCoach } from "@/server/services/coaching";
 import { ApiError } from "@/server/http";
 
 /** GET /api/coach/clients — everyone I coach, with today's numbers (in each client's timezone). */
 export const GET = route(
-  async ({ supabase }) => {
+  async ({ supabase, user }) => {
+    await requireCoach(supabase, user);
     let clients;
     try {
       clients = await myClients(supabase);

@@ -713,6 +713,31 @@ test("coach: invite link, client list, client's day, set targets and send a note
     return json({ error: { code: "not_mocked", message: p } }, 404);
   });
   await login(page);
+  let coachOn = false;
+  await page.route("**/api/profile", async (r) => {
+    const req = r.request();
+    const body = req.postData() ? JSON.parse(req.postData()!) : null;
+    if (req.method() === "PATCH" && body?.isCoach !== undefined) {
+      coachOn = Boolean(body.isCoach);
+      return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true }) });
+    }
+    return r.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        email: "test@example.com",
+        emailVerified: true,
+        isCoach: coachOn,
+        profile: { display_name: "Sai", onboarded_at: "2026-01-01", is_coach: coachOn },
+        preferences: { unit_system: "metric", water_goal_ml: 2500 },
+        goals: { calorie_target_kcal: 2200, protein_g: 160, carbs_g: 220, fat_g: 70 },
+      }),
+    });
+  });
+  await page.goto("/profile");
+  await expect(page.getByRole("link", { name: /Coaching · my clients/ })).toBeHidden();
+  await page.goto("/settings");
+  await page.getByRole("switch", { name: "Coach mode" }).click();
   await page.goto("/profile");
   await page.getByRole("link", { name: /Coaching · my clients/ }).click();
   await page.waitForURL("**/coach");

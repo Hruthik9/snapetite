@@ -102,6 +102,7 @@ export function useDaily(date: string) {
 export interface ProfileResponse {
   email: string;
   emailVerified: boolean;
+  isCoach?: boolean;
   profile: Record<string, unknown> | null;
   preferences: Record<string, unknown> | null;
   goals: Record<string, unknown> | null;
