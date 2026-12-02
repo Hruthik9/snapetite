@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isDue, reminderUrl, type ReminderLike } from "@/lib/reminders";
 import { defaultTermKey, matchLibrary, mentionsTerm } from "@/lib/nutrition/defaults";
+import { pickTip } from "@/lib/tips";
 import { sendPush, type PushSub } from "../push";
 import { log } from "../log";
 
@@ -16,7 +17,17 @@ export const toReminder = (r: Record<string, unknown>) => ({
   skipIfLogged: r.skip_if_logged as boolean,
   enabled: r.enabled as boolean,
   lastSentOn: (r.last_sent_on as string | null) ?? null,
+  kind: ((r.kind as string | null) ?? "custom") as "custom" | "daily_tip",
 });
+
+/** What a reminder push says. Daily tips pick a fresh tip for the user's local date. */
+export function reminderPayload(rem: ReturnType<typeof toReminder>, userId: string, localDate: string) {
+  if (rem.kind === "daily_tip") {
+    const tip = pickTip(localDate, userId);
+    return { title: tip.title, body: tip.text, url: "/home", tag: `daily-tip-${localDate}` };
+  }
+  return { title: rem.title, body: rem.body ?? undefined, url: reminderUrl(rem), tag: `reminder-${rem.id}` };
+}
 
 
 
@@ -57,7 +68,7 @@ export async function runDueReminders(admin: SupabaseClient, now = new Date()) {
     if (!claimed?.length) continue;
 
     const uid = d.row.user_id as string;
-    if (d.rem.foodTerm && d.rem.skipIfLogged && d.rem.foodTerm.trim().toLowerCase() !== "water") {
+    if (d.rem.kind === "custom" && d.rem.foodTerm && d.rem.skipIfLogged && d.rem.foodTerm.trim().toLowerCase() !== "water") {
       const { data: logs } = await admin.from("food_logs").select("display_name").eq("user_id", uid).eq("log_date", d.check.localDate);
       if (loggedTerm((logs ?? []).map((l) => l.display_name as string), d.rem.foodTerm)) {
         stats.skipped++;
@@ -69,7 +80,7 @@ export async function runDueReminders(admin: SupabaseClient, now = new Date()) {
       stats.noDevice++;
       continue;
     }
-    const r = await sendPush(devices, { title: d.rem.title, body: d.rem.body ?? undefined, url: reminderUrl(d.rem), tag: `reminder-${d.rem.id}` });
+    const r = await sendPush(devices, reminderPayload(d.rem, uid, d.check.localDate));
     stats.sent += r.sent;
     stats.failed += r.failed;
     if (r.gone.length) {
@@ -79,4 +90,21 @@ export async function runDueReminders(admin: SupabaseClient, now = new Date()) {
   }
   log("info", "reminders_run", stats);
   return stats;
+}
+
+/**
+ * Make sure a user has the daily motivation reminder (created once, when they first turn on
+ * notifications). If they switched it off it stays off — we only create it when none exists.
+ */
+export async function ensureDailyTip(supabase: SupabaseClient, userId: string): Promise<void> {
+  const { data, error } = await supabase.from("reminders").select("id").eq("kind", "daily_tip").limit(1);
+  if (error || data?.length) return; // table/column missing (SQL not run yet) or already there
+  const { data: prof } = await supabase.from("user_profiles").select("timezone").eq("id", userId).maybeSingle();
+  await supabase.from("reminders").insert({
+    title: "Daily motivation",
+    time_of_day: "08:30",
+    timezone: (prof?.timezone as string | null) || "UTC",
+    kind: "daily_tip",
+    skip_if_logged: false,
+  });
 }

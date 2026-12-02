@@ -17,7 +17,7 @@ openssl rand -hex 32                  # prints a random CRON_SECRET
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | the **Public Key** from step 1 |
 | `VAPID_PRIVATE_KEY` | the **Private Key** from step 1 |
 | `CRON_SECRET` | the random hex from step 1 |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys → `service_role` (secret) — used only by `/api/push/cron` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Project Settings → API keys → `service_role` (secret) — used by `/api/push/cron` and coach views (see COACHING.md) |
 | `VAPID_SUBJECT` *(optional)* | `mailto:you@yourdomain` — defaults to your production URL |
 
 Redeploy after adding them (env changes apply on the next build).

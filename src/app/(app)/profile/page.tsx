@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Apple, ChefHat, ChevronRight, Download, LogOut, Scale, Settings, Shield, Smartphone, Target, User, Bell } from "lucide-react";
+import { Apple, ChefHat, ChevronRight, Download, LogOut, Scale, Settings, Shield, Smartphone, Target, User, Bell, Users, Share2, Inbox } from "lucide-react";
 import { PageHeader } from "@/components/app/shell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,9 @@ import { fmt } from "@/lib/utils";
 const LINKS = [
   { href: "/goals", icon: Target, label: "Your plan · calories & macros" },
   { href: "/reminders", icon: Bell, label: "Reminders & notifications" },
+  { href: "/coach", icon: Users, label: "Coaching · my clients" },
+  { href: "/sharing", icon: Share2, label: "Sharing · who sees my logs" },
+  { href: "/inbox", icon: Inbox, label: "Inbox · notes from my coach" },
   { href: "/foods", icon: Apple, label: "My Foods" },
   { href: "/recipes", icon: ChefHat, label: "Recipes" },
   { href: "/progress/weight", icon: Scale, label: "Weight & measurements" },

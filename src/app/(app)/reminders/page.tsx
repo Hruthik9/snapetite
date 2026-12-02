@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, BellOff, Copy, Plus, Send, Share, Smartphone, Trash2 } from "lucide-react";
+import { Bell, BellOff, Copy, Plus, Send, Share, Smartphone, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/shell";
 import { Button } from "@/components/ui/button";
@@ -14,10 +14,12 @@ import { disablePush, enablePush, pushState, type PushState } from "@/lib/client
 import { DAY_LABELS, describeDays, formatTime12, REMINDER_PRESETS } from "@/lib/reminders";
 import { cn } from "@/lib/utils";
 
-interface Reminder { id: string; title: string; body: string | null; timeOfDay: string; days: number[]; timezone: string; foodTerm: string | null; skipIfLogged: boolean; enabled: boolean }
+interface Reminder { id: string; title: string; body: string | null; timeOfDay: string; days: number[]; timezone: string; foodTerm: string | null; skipIfLogged: boolean; enabled: boolean; kind?: "custom" | "daily_tip" }
 type Draft = Omit<Reminder, "id" | "timezone">;
 
 const EMPTY: Draft = { title: "", body: "", timeOfDay: "09:00", days: [0, 1, 2, 3, 4, 5, 6], foodTerm: "", skipIfLogged: true, enabled: true };
+const TIP_DRAFT: Draft = { title: "Daily motivation", body: null, timeOfDay: "08:30", days: [0, 1, 2, 3, 4, 5, 6], foodTerm: null, skipIfLogged: false, enabled: true, kind: "daily_tip" };
+const TIP_BLURB = "A short daily push: motivation, sugar-craving tips, workout nudges and food facts.";
 
 function NotificationCard() {
   const [state, setState] = useState<PushState | null>(null);
@@ -60,10 +62,17 @@ function NotificationCard() {
 function ReminderForm({ initial, onSave, busy }: { initial: Draft; onSave: (d: Draft) => void; busy: boolean }) {
   const [d, setD] = useState<Draft>(initial);
   const toggleDay = (i: number) => setD({ ...d, days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] });
+  const tip = d.kind === "daily_tip";
   return (
     <div className="space-y-4">
-      <Field label="Title"><Input value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} placeholder="Creatine" maxLength={80} /></Field>
-      <Field label="Message (optional)"><Input value={d.body ?? ""} onChange={(e) => setD({ ...d, body: e.target.value })} placeholder="Time for your creatine — tap to log it." maxLength={200} /></Field>
+      {tip ? (
+        <p className="flex items-start gap-2 rounded-2xl bg-muted/60 p-3 text-sm text-fg-muted"><Sparkles className="mt-0.5 h-4 w-4 shrink-0" />{TIP_BLURB} A different one each day.</p>
+      ) : (
+        <>
+          <Field label="Title"><Input value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} placeholder="Creatine" maxLength={80} /></Field>
+          <Field label="Message (optional)"><Input value={d.body ?? ""} onChange={(e) => setD({ ...d, body: e.target.value })} placeholder="Time for your creatine — tap to log it." maxLength={200} /></Field>
+        </>
+      )}
       <Field label="Time"><Input type="time" value={d.timeOfDay} onChange={(e) => setD({ ...d, timeOfDay: e.target.value })} /></Field>
       <div>
         <p className="mb-2 text-[13px] font-medium text-fg-muted">Days</p>
@@ -73,10 +82,12 @@ function ReminderForm({ initial, onSave, busy }: { initial: Draft; onSave: (d: D
           ))}
         </div>
       </div>
-      <Field label="One-tap log (optional)" hint="A food word like “creatine” or “whey protein” — tapping the notification opens it ready to log. Use “water” to log a glass.">
-        <Input value={d.foodTerm ?? ""} onChange={(e) => setD({ ...d, foodTerm: e.target.value })} placeholder="creatine" maxLength={60} />
-      </Field>
-      {d.foodTerm && d.foodTerm.trim().toLowerCase() !== "water" && (
+      {!tip && (
+        <Field label="One-tap log (optional)" hint="A food word like “creatine” or “whey protein” — tapping the notification opens it ready to log. Use “water” to log a glass.">
+          <Input value={d.foodTerm ?? ""} onChange={(e) => setD({ ...d, foodTerm: e.target.value })} placeholder="creatine" maxLength={60} />
+        </Field>
+      )}
+      {!tip && d.foodTerm && d.foodTerm.trim().toLowerCase() !== "water" && (
         <label className="flex items-center justify-between gap-4">
           <span className="text-sm">Skip if I&apos;ve already logged it that day</span>
           <Switch checked={d.skipIfLogged} onCheckedChange={(v) => setD({ ...d, skipIfLogged: v })} aria-label="Skip if already logged" />
@@ -110,7 +121,8 @@ export default function RemindersPage() {
   async function save(d: Draft) {
     setBusy(true);
     try {
-      const json = { ...d, title: d.title.trim(), body: d.body?.trim() || null, foodTerm: d.foodTerm?.trim() || null, timezone: tz };
+      const { kind, ...rest } = d;
+      const json = { ...rest, title: d.title.trim(), body: d.body?.trim() || null, foodTerm: d.foodTerm?.trim() || null, timezone: tz, ...(form?.id ? {} : { kind: kind ?? "custom" }) };
       if (form?.id) await api(`/api/reminders/${form.id}`, { method: "PATCH", json });
       else await api("/api/reminders", { method: "POST", json });
       toast.success("Reminder saved");
@@ -140,6 +152,7 @@ export default function RemindersPage() {
   }
 
   const list = q.data?.reminders ?? [];
+  const hasTip = list.some((r) => r.kind === "daily_tip");
   const usedPresets = new Set(list.map((r) => r.title.toLowerCase()));
 
   return (
@@ -155,15 +168,26 @@ export default function RemindersPage() {
           <section className="space-y-2" aria-label="Your reminders">
             {list.map((r) => (
               <div key={r.id} className="flex items-center gap-3 rounded-[20px] border border-border/70 bg-card p-4 shadow-card">
-                <button className="min-w-0 flex-1 text-left" onClick={() => setForm({ id: r.id, draft: { title: r.title, body: r.body, timeOfDay: r.timeOfDay, days: r.days, foodTerm: r.foodTerm, skipIfLogged: r.skipIfLogged, enabled: r.enabled } })} aria-label={`Edit ${r.title}`}>
+                <button className="min-w-0 flex-1 text-left" onClick={() => setForm({ id: r.id, draft: { title: r.title, body: r.body, timeOfDay: r.timeOfDay, days: r.days, foodTerm: r.foodTerm, skipIfLogged: r.skipIfLogged, enabled: r.enabled, kind: r.kind } })} aria-label={`Edit ${r.title}`}>
                   <p className={cn("num text-2xl font-bold leading-none", !r.enabled && "text-fg-subtle")}>{formatTime12(r.timeOfDay)}</p>
-                  <p className={cn("mt-1 truncate text-sm font-semibold", !r.enabled && "text-fg-subtle")}>{r.title}</p>
-                  <p className="truncate text-xs text-fg-muted">{describeDays(r.days)}{r.foodTerm ? ` · one-tap log: ${r.foodTerm}` : ""}</p>
+                  <p className={cn("mt-1 flex items-center gap-1.5 truncate text-sm font-semibold", !r.enabled && "text-fg-subtle")}>{r.kind === "daily_tip" && <Sparkles className="h-3.5 w-3.5" />}{r.title}</p>
+                  <p className="truncate text-xs text-fg-muted">{r.kind === "daily_tip" ? "Quotes, craving tips, workouts & food facts" : `${describeDays(r.days)}${r.foodTerm ? ` · one-tap log: ${r.foodTerm}` : ""}`}</p>
                 </button>
                 <Switch checked={r.enabled} onCheckedChange={(v) => patch(r, { enabled: v })} aria-label={`${r.title} on`} />
                 <button onClick={() => remove(r)} aria-label={`Delete ${r.title}`} className="tap grid h-9 w-9 place-items-center rounded-full text-fg-muted"><Trash2 className="h-4 w-4" /></button>
               </div>
             ))}
+          </section>
+        )}
+
+        {q.data?.available && !hasTip && (
+          <section className="flex items-center gap-3 rounded-[22px] border border-border/70 bg-card p-4 shadow-card" aria-label="Daily motivation">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-muted"><Sparkles className="h-5 w-5" /></span>
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold">Daily motivation</p>
+              <p className="text-xs text-fg-muted">{TIP_BLURB}</p>
+            </div>
+            <Button size="sm" onClick={() => setForm({ id: null, draft: TIP_DRAFT })}>Add</Button>
           </section>
         )}
 
@@ -205,7 +229,7 @@ export default function RemindersPage() {
         </section>
       </div>
 
-      <Sheet open={form !== null} onOpenChange={(o) => !o && setForm(null)} title={form?.id ? "Edit reminder" : "New reminder"}>
+      <Sheet open={form !== null} onOpenChange={(o) => !o && setForm(null)} title={form?.draft.kind === "daily_tip" ? "Daily motivation" : form?.id ? "Edit reminder" : "New reminder"}>
         {form && <ReminderForm key={`${form.id ?? "new"}:${form.draft.title}:${form.draft.timeOfDay}`} initial={form.draft} onSave={save} busy={busy} />}
       </Sheet>
     </div>

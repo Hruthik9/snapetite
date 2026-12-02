@@ -118,3 +118,8 @@ A `FoodRef` is one of `{kind:"product",productId}`, `{kind:"usda",fdcId}`, `{kin
 | GET | `/api/food-defaults` | | `{ [productId]: terms[] }` |
 
 Search candidates carry `defaultFor[]`; meal/recipe items carry `myFood: "default" | "library"` when your own food was used.
+
+## Added in v1.8 (coaching, inbox, daily tips)
+
+See [COACHING.md](COACHING.md) for the coach/client endpoints (`/api/coach/*`, `/api/invites/:code`, `/api/sharing`, `/api/inbox`).
+`POST /api/reminders` accepts `kind: "daily_tip"`; reminders now return `kind`.

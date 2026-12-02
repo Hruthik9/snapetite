@@ -9,6 +9,7 @@ vi.mock("./push", () => ({
   }),
 }));
 const { runDueReminders, loggedTerm } = await import("./services/reminders");
+const { pickTip } = await import("@/lib/tips");
 
 type Row = Record<string, unknown>;
 function fakeAdmin(tables: Record<string, Row[]>) {
@@ -73,6 +74,21 @@ describe("runDueReminders", () => {
     const again = await runDueReminders(client, new Date("2026-11-11T15:10:00Z"));
     expect(again.due).toBe(0);
     expect(sent).toHaveLength(0);
+  });
+  it("sends a rotating daily tip instead of fixed text for daily_tip reminders", async () => {
+    const tables = {
+      reminders: [rem("tip", "u1", { kind: "daily_tip", title: "Daily motivation", time_of_day: "08:30" })],
+      push_subscriptions: [{ user_id: "u1", endpoint: "https://push/u1", p256dh: "k", auth: "a" }],
+      food_logs: [],
+    };
+    const { client } = fakeAdmin(tables);
+    const stats = await runDueReminders(client, NOW);
+    expect(stats.sent).toBe(1);
+    const p = sent[0].payload as { title: string; body?: string; url?: string };
+    const tip = pickTip("2026-11-11", "u1");
+    expect(p.title).toBe(tip.title);
+    expect(p.body).toBe(tip.text);
+    expect(p.url).toBe("/home");
   });
   it("matches logged foods by generic term", () => {
     expect(loggedTerm(["Creatine Monohydrate (Optimum)"], "creatine")).toBe(true);

@@ -16,7 +16,7 @@ export function profileToGoalInput(p: Record<string, unknown> | null | undefined
   return goalInputFromProfile(p);
 }
 
-export function GoalsEditor({ input, current, onSaved, submitLabel = "Save targets" }: { input: GoalInput | null; current?: Partial<GoalValues> | null; onSaved?: () => void; submitLabel?: string }) {
+export function GoalsEditor({ input, current, onSaved, submitLabel = "Save targets", endpoint = "/api/goals" }: { input: GoalInput | null; current?: Partial<GoalValues> | null; onSaved?: () => void; submitLabel?: string; /** coach view posts to the client's goals endpoint */ endpoint?: string }) {
   const suggested: GoalResult | null = input ? calculateGoals(input) : null;
   const init = (k: keyof GoalValues, s?: number | null) => String(current?.[k] ?? s ?? "");
   const [v, setV] = useState({
@@ -45,7 +45,7 @@ export function GoalsEditor({ input, current, onSaved, submitLabel = "Save targe
     if (n(v.calorieTargetKcal) < 800) return toast.error("Calorie target must be at least 800 kcal");
     setBusy(true);
     try {
-      await api("/api/goals", { method: "POST", json: { calorieTargetKcal: n(v.calorieTargetKcal), proteinG: n(v.proteinG), carbsG: n(v.carbsG), fatG: n(v.fatG), fiberG: v.fiberG ? n(v.fiberG) : null, sodiumMg: v.sodiumMg ? n(v.sodiumMg) : null, method: isCustom ? "custom" : "calculated" } });
+      await api(endpoint, { method: "POST", json: { calorieTargetKcal: n(v.calorieTargetKcal), proteinG: n(v.proteinG), carbsG: n(v.carbsG), fatG: n(v.fatG), fiberG: v.fiberG ? n(v.fiberG) : null, sodiumMg: v.sodiumMg ? n(v.sodiumMg) : null, method: isCustom ? "custom" : "calculated" } });
       toast.success("Targets saved");
       onSaved?.();
     } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(false); }

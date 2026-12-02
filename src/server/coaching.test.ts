@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { daily, range } from "./services/analytics";
+import { getEntries } from "./services/diary";
+
+/**
+ * Coach views read with the service-role client, which bypasses RLS. These tests pin down that every
+ * table those reads touch is filtered by the client's user_id.
+ */
+function recorder() {
+  const calls: { table: string; filters: [string, unknown][] }[] = [];
+  const from = (table: string) => {
+    const rec = { table, filters: [] as [string, unknown][] };
+    calls.push(rec);
+    const q: Record<string, unknown> = {};
+    for (const m of ["select", "gte", "lte", "order", "limit", "in", "is"]) q[m] = () => q;
+    q.eq = (c: string, v: unknown) => (rec.filters.push([c, v]), q);
+    q.maybeSingle = () => Promise.resolve({ data: null, error: null });
+    q.then = (resolve: (v: { data: unknown[]; error: null }) => void) => resolve({ data: [], error: null });
+    return q;
+  };
+  const storage = { from: () => ({ createSignedUrls: async () => ({ data: [] }) }) };
+  return { client: { from, storage } as unknown as SupabaseClient, calls };
+}
+
+describe("coach reads are scoped to one user", () => {
+  it("daily() filters every table by user_id when an owner is given", async () => {
+    const { client, calls } = recorder();
+    await daily(client, "2026-12-02", "client-1");
+    expect(calls.map((c) => c.table).sort()).toEqual(["activity_logs", "food_logs", "nutrition_goals", "user_preferences", "water_logs"]);
+    for (const c of calls) expect(c.filters).toContainEqual(["user_id", "client-1"]);
+  });
+
+  it("range() filters every table by user_id when an owner is given", async () => {
+    const { client, calls } = recorder();
+    await range(client, "2026-11-26", "2026-12-02", "client-1");
+    expect(calls).toHaveLength(3);
+    for (const c of calls) expect(c.filters).toContainEqual(["user_id", "client-1"]);
+  });
+
+  it("owner reads are unchanged (RLS scopes them)", async () => {
+    const { client, calls } = recorder();
+    await getEntries(client, "2026-12-02", "2026-12-02");
+    expect(calls[0].filters.find(([c]) => c === "user_id")).toBeUndefined();
+  });
+});

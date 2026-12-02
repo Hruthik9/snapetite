@@ -189,4 +189,10 @@ export const reminderInput = z.object({
   foodTerm: z.string().trim().max(60).nullish(),
   skipIfLogged: z.boolean().optional(),
   enabled: z.boolean().optional(),
+  kind: z.enum(["custom", "daily_tip"]).optional(),
 });
+
+// ---------------------------------------------------------------- coaching
+export const inviteInput = z.object({ label: z.string().trim().max(60).nullish() });
+export const coachNoteInput = z.object({ body: z.string().trim().min(1, "Write a message").max(1000) });
+export const sharingPatch = z.object({ coachId: z.string().uuid(), canEditGoals: z.boolean() });

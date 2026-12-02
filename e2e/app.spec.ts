@@ -683,3 +683,145 @@ test("quick-log water logs a glass in one tap", async ({ page }) => {
   await expect.poll(() => calls.find((c) => c.url.startsWith("/api/water") && c.method === "POST")?.body).toMatchObject({ amountMl: 250 });
   await page.waitForURL("**/home");
 });
+
+// ---------------------------------------------------------------- coaching
+const CLIENT_ID = "66666666-6666-4666-8666-666666666666";
+const COACH_ID = "77777777-7777-4777-8777-777777777777";
+
+test("coach: invite link, client list, client's day, set targets and send a note", async ({ page }) => {
+  const calls = await stubApi(page);
+  const clientDay = {
+    entries: [{ ...entries[1], imageUrl: null }],
+    totals: n({ energy_kcal: 640, protein_g: 52, carbs_g: 68, fat_g: 16, fiber_g: 4, sugars_g: 6 }),
+    goals: { ...goals, calorieTargetKcal: 1900, proteinG: 130 },
+    targetKcal: 1900, waterMl: 1000, waterGoalMl: 2500, activity: { caloriesBurnedKcal: null, steps: null },
+  };
+  const week = { days: Array.from({ length: 7 }, (_, i) => ({ date: new Date(Date.now() - (6 - i) * 86_400_000).toLocaleDateString("en-CA"), entries: i % 2, nutrients: n({ energy_kcal: i % 2 ? 1800 : null }), goal: { kcal: 1900, protein: 130 } })), summary: { daysLogged: 3, avgCalories: 1800, avgProtein: 110, calorieAdherencePct: 0.67, proteinAdherencePct: 0.33 } };
+  await page.route("**/api/coach/**", async (r) => {
+    const req = r.request();
+    const p = new URL(req.url()).pathname;
+    const body = req.postData() ? JSON.parse(req.postData()!) : null;
+    calls.push({ url: p, method: req.method(), body });
+    const json = (d: unknown, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(d) });
+    if (p === "/api/coach/clients") return json({ available: true, clients: [{ clientId: CLIENT_ID, name: "Priya", email: "priya@example.com", timezone: "Asia/Kolkata", canEditGoals: true, since: "2026-11-30T10:00:00Z", date: today, entries: 1, consumedKcal: 640, proteinG: 52, fiberG: 4, targetKcal: 1900, goals: { proteinG: 130 }, lastLoggedAt: null, status: { label: "1260 kcal left", tone: "warn" } }] });
+    if (p === "/api/coach/invites" && req.method() === "POST") return json({ id: "i1", code: "abcdefghijklmnop", label: body.label, url: "http://localhost:3100/invite/abcdefghijklmnop", createdAt: today, expiresAt: new Date(Date.now() + 14 * 864e5).toISOString(), acceptedAt: null }, 201);
+    if (p === "/api/coach/invites") return json({ available: true, invites: [] });
+    if (p === `/api/coach/clients/${CLIENT_ID}`) return json({ client: { clientId: CLIENT_ID, name: "Priya", email: "priya@example.com", timezone: "Asia/Kolkata", canEditGoals: true, since: "2026-11-30T10:00:00Z" }, date: today, day: clientDay, week });
+    if (p === `/api/coach/clients/${CLIENT_ID}/messages` && req.method() === "POST") return json({ id: "m1", createdAt: new Date().toISOString(), pushed: true }, 201);
+    if (p === `/api/coach/clients/${CLIENT_ID}/messages`) return json([]);
+    if (p === `/api/coach/clients/${CLIENT_ID}/goals`) return json({ ok: true, effectiveFrom: today, message: "x" });
+    return json({ error: { code: "not_mocked", message: p } }, 404);
+  });
+  await login(page);
+  await page.goto("/profile");
+  await page.getByRole("link", { name: /Coaching · my clients/ }).click();
+  await page.waitForURL("**/coach");
+
+  // invite
+  await page.getByRole("button", { name: "Invite" }).click();
+  await page.getByLabel(/Who is it for/).fill("Rahul");
+  await page.getByRole("button", { name: "Create invite link" }).click();
+  await expect(page.getByTestId("invite-url")).toHaveText("http://localhost:3100/invite/abcdefghijklmnop");
+  expect(calls.find((c) => c.url === "/api/coach/invites" && c.method === "POST")?.body).toMatchObject({ label: "Rahul" });
+  await page.keyboard.press("Escape");
+
+  // client list → client day
+  const card = page.getByRole("region", { name: "Your clients" }).getByRole("link", { name: /Priya/ });
+  await expect(card).toContainText("1260 kcal left");
+  await page.screenshot({ path: "e2e/screenshots/20-coach-clients.png", fullPage: true });
+  await card.click();
+  await page.waitForURL(`**/coach/${CLIENT_ID}`);
+  await expect(page.getByRole("heading", { name: "Priya" })).toBeVisible();
+  await expect(page.getByText("Chicken rice bowl")).toBeVisible();
+  await expect(page.getByText("Last 7 days")).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/21-coach-client-day.png", fullPage: true });
+
+  // set targets
+  await page.getByRole("button", { name: "Set targets" }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByLabel("Daily calories (kcal)")).toHaveValue("1900");
+  await sheet.getByLabel("Daily calories (kcal)").fill("1800");
+  await sheet.getByRole("button", { name: "Save & notify Priya" }).click();
+  await expect.poll(() => calls.find((c) => c.url.endsWith("/goals"))?.body).toMatchObject({ calorieTargetKcal: 1800, proteinG: 130 });
+
+  // send a note
+  await page.getByRole("button", { name: "Send note" }).click();
+  await page.getByRole("dialog").getByLabel("Message").fill("Great protein today!");
+  await page.getByRole("dialog").getByRole("button", { name: "Send note" }).click();
+  await expect.poll(() => calls.find((c) => c.url.endsWith("/messages") && c.method === "POST")?.body).toEqual({ body: "Great protein today!" });
+  await expect(page.getByText("Sent — Priya got a notification")).toBeVisible();
+});
+
+test("client: accept an invite, manage sharing, read the coach's note", async ({ page }) => {
+  const calls = await stubApi(page);
+  let linked = false;
+  let unread = 1;
+  await page.route("**/api/{invites,sharing,inbox}**", async (r) => {
+    const req = r.request();
+    const u = new URL(req.url());
+    const body = req.postData() ? JSON.parse(req.postData()!) : null;
+    calls.push({ url: u.pathname + u.search, method: req.method(), body });
+    const json = (d: unknown, status = 200) => r.fulfill({ status, contentType: "application/json", body: JSON.stringify(d) });
+    if (u.pathname.startsWith("/api/invites/")) {
+      if (req.method() === "POST") { linked = true; return json({ ok: true, coachId: COACH_ID }); }
+      return json({ status: linked ? "linked" : "ok", coachName: "Sai" });
+    }
+    if (u.pathname === "/api/sharing") {
+      if (req.method() === "DELETE") { linked = false; return json({ ok: true }); }
+      if (req.method() === "PATCH") return json({ ok: true });
+      return json({ available: true, coaches: linked ? [{ coachId: COACH_ID, name: "Sai", canEditGoals: true, since: new Date().toISOString() }] : [] });
+    }
+    if (u.pathname === "/api/inbox") {
+      if (req.method() === "POST") { unread = 0; return json({ ok: true }); }
+      return json({ available: true, unread, messages: [{ id: "n1", kind: "note", body: "Great protein today!", createdAt: new Date().toISOString(), read: unread === 0, coachName: "Sai" }] });
+    }
+    return json({ error: { code: "not_mocked" } }, 404);
+  });
+  await login(page);
+
+  // the coach's note shows on Home
+  const banner = page.getByRole("link", { name: /New note from Sai/ });
+  await expect(banner).toContainText("Great protein today!");
+
+  await page.goto("/invite/abcdefghijklmnop");
+  await expect(page.getByText("Sai wants to coach you on Snapetite")).toBeVisible();
+  await expect(page.getByText(/See everything you log/)).toBeVisible();
+  await page.screenshot({ path: "e2e/screenshots/22-invite.png", fullPage: true });
+  await page.getByRole("button", { name: "Accept" }).click();
+  await page.waitForURL("**/sharing");
+  expect(calls.some((c) => c.url === "/api/invites/abcdefghijklmnop" && c.method === "POST")).toBe(true);
+
+  await page.getByRole("switch", { name: "Sai can change my targets" }).click();
+  await expect.poll(() => calls.find((c) => c.url === "/api/sharing" && c.method === "PATCH")?.body).toEqual({ coachId: COACH_ID, canEditGoals: false });
+  await page.getByRole("button", { name: "Stop sharing with Sai" }).click();
+  await page.getByRole("button", { name: "Stop sharing", exact: true }).click();
+  await expect(page.getByText("Your logs are private")).toBeVisible();
+  expect(calls.some((c) => c.url === `/api/sharing?coachId=${COACH_ID}` && c.method === "DELETE")).toBe(true);
+
+  await page.goto("/inbox");
+  await expect(page.getByText("Great protein today!")).toBeVisible();
+  await expect.poll(() => calls.some((c) => c.url === "/api/inbox" && c.method === "POST")).toBe(true);
+});
+
+test("reminders: turn on the daily motivation push", async ({ page }) => {
+  const calls = await stubApi(page);
+  const list: Record<string, unknown>[] = [];
+  await page.route("**/api/reminders**", async (r) => {
+    const req = r.request();
+    if (req.method() === "POST") {
+      const b = JSON.parse(req.postData()!);
+      calls.push({ url: "/api/reminders", method: "POST", body: b });
+      list.push({ id: "tip", ...b, enabled: true });
+      return r.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(list[0]) });
+    }
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ available: true, reminders: list }) });
+  });
+  await login(page);
+  await page.goto("/reminders");
+  await page.getByRole("region", { name: "Daily motivation" }).getByRole("button", { name: "Add" }).click();
+  await expect(page.getByRole("dialog").getByText(/sugar-craving tips/)).toBeVisible();
+  await page.getByRole("button", { name: "Save reminder" }).click();
+  await expect.poll(() => calls.find((c) => c.url === "/api/reminders")?.body).toMatchObject({ kind: "daily_tip", timeOfDay: "08:30", title: "Daily motivation" });
+  await expect(page.getByRole("region", { name: "Your reminders" }).getByText("Quotes, craving tips, workouts & food facts")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Daily motivation" })).toHaveCount(0);
+});

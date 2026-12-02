@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight, Dumbbell, MessageSquareText, Leaf } from "lucide-react";
+import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight, Dumbbell, MessageSquareText, Leaf, Mail } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/misc";
 import { CalorieHero, FiberCard, MacroCard, WeekStrip } from "@/components/nutrition/visuals";
@@ -14,7 +14,7 @@ import { EntrySheet } from "@/components/food/entry-sheet";
 import { SwipeRow } from "@/components/food/swipe-row";
 import { WeeklyRecap } from "@/components/nutrition/weekly-recap";
 import { ActiveScanBanner } from "@/components/scan/active-scan-banner";
-import { totalsOf, useDaily, useDiary, useInvalidateDiary, useProfile } from "@/lib/client/hooks";
+import { totalsOf, useDaily, useDiary, useInbox, useInvalidateDiary, useProfile } from "@/lib/client/hooks";
 import { logEntry, logWater } from "@/lib/client/sync";
 import { api, errorMessage } from "@/lib/client/api";
 import { cacheFoods } from "@/lib/client/offline-db";
@@ -34,6 +34,8 @@ export default function HomePage() {
   const [date, setDate] = useState(today());
   const profile = useProfile();
   const daily = useDaily(date);
+  const inbox = useInbox();
+  const latestNote = inbox.data?.unread ? inbox.data.messages.find((m) => !m.read) : undefined;
   const diary = useDiary(date);
   const invalidate = useInvalidateDiary();
   const [item, setItem] = useState<Loggable | null>(null);
@@ -154,6 +156,15 @@ export default function HomePage() {
 
       <div className="space-y-4 px-5">
         <ActiveScanBanner />
+        {latestNote && (
+          <Link href="/inbox" className="tap flex items-center gap-3 rounded-[22px] border border-border/70 bg-card p-4 shadow-card">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-fg text-bg"><Mail className="h-4 w-4" /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-fg-muted">{inbox.data!.unread > 1 ? `${inbox.data!.unread} new notes` : "New note"} from {latestNote.coachName}</span>
+              <span className="block truncate text-sm font-semibold">{latestNote.body}</span>
+            </span>
+          </Link>
+        )}
         <WeekStrip selected={date} onSelect={setDate} logged={logged} />
 
         {daily.isLoading && diary.isLoading ? (

@@ -50,7 +50,9 @@ Key patterns:
 - **Exercise** (`/exercise`): MET × weight × time estimate (or your watch's number), with an opt-in "add burned calories to my budget".
 
 ### Screens (all wired to real APIs)
-Landing · Sign up · Login · Reset password · Onboarding · Home dashboard (ring, macros, fiber/sugar/sodium, water, meals, quick add, macro coach, insights) · Scanner (Barcode / Product / Label / Meal, torch, camera switch, upload, manual barcode) · Barcode result · Product identification · Nutrition-label confirmation · Product details (+ version history/revert) · Edit product · My Foods · Meal recognition + ingredient editor · Recipe analyzer (photo / URL / text / manual) · Recipe details/edit · Food search (+ quick add) · Diary day / week / month · Progress analytics · Weight & measurements · Goals · Profile · Settings (theme, units, export, delete account, password) · Install guide · Privacy · Offline.
+Landing · Sign up · Login · Reset password · Onboarding · Home dashboard (ring, macros, fiber/sugar/sodium, water, meals, quick add, macro coach, insights) · Scanner (Barcode / Product / Label / Meal, torch, camera switch, upload, manual barcode) · Barcode result · Product identification · Nutrition-label confirmation · Product details (+ version history/revert) · Edit product · My Foods · Meal recognition + ingredient editor · Recipe analyzer (photo / URL / text / manual) · Recipe details/edit · Food search (+ quick add) · Diary day / week / month · Progress analytics · Weight & measurements · Goals · Profile · Settings (theme, units, export, delete account, password) · Install guide · Privacy · Offline · Coaching (clients, client day, invites) · Invite accept · Sharing · Inbox.
+
+**Coaching:** invite clients with a link; once they accept you see their logs, set their targets and send notes (push + inbox). Daily motivation push with rotating tips. See [docs/COACHING.md](docs/COACHING.md).
 
 ---
 

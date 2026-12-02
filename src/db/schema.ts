@@ -610,6 +610,62 @@ export const reminders = pgTable("reminders", {
   skipIfLogged: boolean("skip_if_logged").notNull().default(true),
   enabled: boolean("enabled").notNull().default(true),
   lastSentOn: date("last_sent_on"), // local date of the last send (prevents duplicates)
+  /** custom = user's own text; daily_tip = rotating motivation / health tip picked at send time */
+  kind: text("kind").notNull().default("custom"),
   createdAt: ts("created_at"),
   updatedAt: ts("updated_at"),
 });
+
+// ---------------------------------------------------------------- coaching
+/** One-time invite links a coach shares with a client. Accepted via accept_coach_invite(). */
+export const coachInvites = pgTable(
+  "coach_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachId: uuid("coach_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    label: text("label"), // coach's own note, e.g. "Priya"
+    createdAt: ts("created_at"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedBy: uuid("accepted_by").references(() => authUsers.id, { onDelete: "set null" }),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("coach_invites_code_uq").on(t.code), index("coach_invites_coach_idx").on(t.coachId)],
+);
+
+/** Active coach ↔ client access. Either side can delete it; only accept_coach_invite() creates it. */
+export const coachLinks = pgTable(
+  "coach_links",
+  {
+    coachId: uuid("coach_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    canEditGoals: boolean("can_edit_goals").notNull().default(true),
+    createdAt: ts("created_at"),
+  },
+  (t) => [primaryKey({ columns: [t.coachId, t.clientId] }), index("coach_links_client_idx").on(t.clientId)],
+);
+
+/** Notes from a coach to a client (also pushed as notifications). */
+export const coachMessages = pgTable(
+  "coach_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    coachId: uuid("coach_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull().default("note"), // note | goals
+    body: text("body").notNull(),
+    createdAt: ts("created_at"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [index("coach_messages_client_idx").on(t.clientId, t.createdAt)],
+);

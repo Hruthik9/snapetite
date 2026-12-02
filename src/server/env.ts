@@ -19,7 +19,7 @@ const schema = z.object({
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().min(40).optional(),
   VAPID_PRIVATE_KEY: z.string().min(20).optional(),
   VAPID_SUBJECT: z.string().optional(),
-  /** server-only; used solely by /api/push/cron to read every user's due reminders */
+  /** server-only; used by /api/push/cron (all due reminders) and coach views (after the coach link is verified) */
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20).optional(),
   /** shared secret the Supabase scheduler sends to /api/push/cron */
   CRON_SECRET: z.string().min(24).optional(),

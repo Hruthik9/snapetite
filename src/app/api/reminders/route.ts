@@ -24,6 +24,11 @@ export const POST = route(
     const b = await parseJson(req, reminderInput);
     const { count } = await supabase.from("reminders").select("id", { count: "exact", head: true });
     if ((count ?? 0) >= 30) throw new ApiError(400, "too_many", "You can have up to 30 reminders.");
+    const kind = b.kind ?? "custom";
+    if (kind === "daily_tip") {
+      const { data: existing } = await supabase.from("reminders").select("id").eq("kind", "daily_tip").limit(1);
+      if (existing?.length) throw new ApiError(409, "duplicate", "Daily motivation is already set up.");
+    }
     const { data, error } = await supabase
       .from("reminders")
       .insert({
@@ -35,6 +40,7 @@ export const POST = route(
         food_term: b.foodTerm || null,
         skip_if_logged: b.skipIfLogged ?? true,
         enabled: b.enabled ?? true,
+        ...(kind === "daily_tip" ? { kind, skip_if_logged: false, food_term: null } : {}),
       })
       .select("*")
       .single();

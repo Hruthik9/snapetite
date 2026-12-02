@@ -237,15 +237,23 @@ export function rowToEntry(r: Record<string, unknown>): DiaryEntry {
   };
 }
 
-export async function getEntries(supabase: SupabaseClient, from: string, to: string): Promise<DiaryEntry[]> {
-  const { data, error } = await supabase
+/**
+ * Adds `user_id = owner` when reading on someone else's behalf (a coach view, using the service-role
+ * client). Owner reads pass no `owner` and rely on RLS as before.
+ */
+export function scoped<T>(q: T, owner?: string): T {
+  return owner ? (q as unknown as { eq(column: string, value: string): T }).eq("user_id", owner) : q;
+}
+
+export async function getEntries(supabase: SupabaseClient, from: string, to: string, owner?: string): Promise<DiaryEntry[]> {
+  const { data, error } = await scoped(supabase
     .from("food_logs")
     .select("*, food_log_nutrition_snapshots!flns_owner_fk(*), food_products!food_logs_product_owner_fk(image_path, external_image_url), meals!food_logs_meal_owner_fk(food_images!meals_image_owner_fk(storage_path))")
     .gte("log_date", from)
     .lte("log_date", to)
     .order("log_date")
     .order("logged_at")
-    .limit(2000);
+    .limit(2000), owner);
   if (error) dbError(error);
   const rows = (data ?? []) as Record<string, unknown>[];
   const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));

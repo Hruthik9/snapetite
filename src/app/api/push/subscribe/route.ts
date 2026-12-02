@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ApiError, LIMITS, dbError, parseJson, route } from "@/server/http";
+import { ensureDailyTip } from "@/server/services/reminders";
 
 const sub = z.object({
   endpoint: z.string().url().startsWith("https://").max(1000),
@@ -8,7 +9,7 @@ const sub = z.object({
 
 /** POST /api/push/subscribe — save this device's push subscription (re-subscribing replaces it). */
 export const POST = route(
-  async ({ req, supabase }) => {
+  async ({ req, supabase, user }) => {
     const b = await parseJson(req, sub);
     await supabase.from("push_subscriptions").delete().eq("endpoint", b.endpoint);
     const { error } = await supabase.from("push_subscriptions").insert({
@@ -22,6 +23,7 @@ export const POST = route(
       if (error.code === "23505") throw new ApiError(409, "device_in_use", "This device is linked to another account. Sign out there first.");
       dbError(error);
     }
+    await ensureDailyTip(supabase, user.id).catch(() => undefined);
     return { ok: true };
   },
   { limits: [LIMITS.write], status: 201 },

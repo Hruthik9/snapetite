@@ -2,17 +2,15 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 import { dbError } from "../http";
-import { getEntries } from "./diary";
+import { getEntries, scoped } from "./diary";
 import { sumNutrients } from "@/lib/nutrition/engine";
 import { emptyNutrients, type Nutrients } from "@/lib/nutrition/nutrients";
 import { MEAL_TYPES, type Goals, type MealType } from "@/lib/types";
 
 /** AnalyticsService — all aggregation is deterministic and computed from snapshots. */
 
-export async function goalsOn(supabase: SupabaseClient, date: string): Promise<Goals | null> {
-  const { data, error } = await supabase
-    .from("nutrition_goals")
-    .select("*")
+export async function goalsOn(supabase: SupabaseClient, date: string, owner?: string): Promise<Goals | null> {
+  const { data, error } = await scoped(supabase.from("nutrition_goals").select("*"), owner)
     .lte("effective_from", date)
     .order("effective_from", { ascending: false })
     .limit(1)
@@ -34,14 +32,15 @@ export async function goalsOn(supabase: SupabaseClient, date: string): Promise<G
   };
 }
 
-export async function daily(supabase: SupabaseClient, date: string) {
+/** `owner` is set only for coach reads with the service-role client (see scoped()). */
+export async function daily(supabase: SupabaseClient, date: string, owner?: string) {
   const [entries, goals, water, activity, prefs] = await Promise.all([
-    getEntries(supabase, date, date),
-    goalsOn(supabase, date),
-    supabase.from("water_logs").select("amount_ml").eq("log_date", date),
+    getEntries(supabase, date, date, owner),
+    goalsOn(supabase, date, owner),
+    scoped(supabase.from("water_logs").select("amount_ml"), owner).eq("log_date", date),
     // select("*") so this keeps working before the exercise migration is applied
-    supabase.from("activity_logs").select("*").eq("log_date", date).order("created_at"),
-    supabase.from("user_preferences").select("*").maybeSingle(),
+    scoped(supabase.from("activity_logs").select("*"), owner).eq("log_date", date).order("created_at"),
+    scoped(supabase.from("user_preferences").select("*"), owner).maybeSingle(),
   ]);
   const { totals, partial } = sumNutrients(entries.map((e) => e.nutrients));
   const byMeal = Object.fromEntries(
@@ -88,11 +87,11 @@ interface DayRow {
   nutrients: Nutrients;
 }
 
-export async function range(supabase: SupabaseClient, from: string, to: string) {
+export async function range(supabase: SupabaseClient, from: string, to: string, owner?: string) {
   const [view, weights, goals] = await Promise.all([
-    supabase.from("daily_nutrition_totals").select("*").gte("log_date", from).lte("log_date", to).order("log_date"),
-    supabase.from("weight_logs").select("log_date, weight_kg").gte("log_date", from).lte("log_date", to).order("log_date"),
-    supabase.from("nutrition_goals").select("*").lte("effective_from", to).order("effective_from", { ascending: false }),
+    scoped(supabase.from("daily_nutrition_totals").select("*"), owner).gte("log_date", from).lte("log_date", to).order("log_date"),
+    scoped(supabase.from("weight_logs").select("log_date, weight_kg"), owner).gte("log_date", from).lte("log_date", to).order("log_date"),
+    scoped(supabase.from("nutrition_goals").select("*"), owner).lte("effective_from", to).order("effective_from", { ascending: false }),
   ]);
   if (view.error) dbError(view.error);
   const byDate = new Map((view.data ?? []).map((r) => [r.log_date as string, r]));

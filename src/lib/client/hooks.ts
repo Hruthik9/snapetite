@@ -141,3 +141,10 @@ export function useInvalidateDiary() {
     qc.invalidateQueries({ queryKey: ["range"] });
   };
 }
+
+export interface InboxData { available: boolean; unread: number; messages: { id: string; kind: "note" | "goals"; body: string; createdAt: string; read: boolean; coachName: string }[] }
+
+/** Notes from coaches (also drives the unread banner on Home). */
+export function useInbox() {
+  return useQuery({ queryKey: ["inbox"], queryFn: () => api<InboxData>("/api/inbox"), staleTime: 60_000, retry: false });
+}
