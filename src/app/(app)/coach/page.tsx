@@ -181,6 +181,13 @@ export default function CoachPage() {
                     <p className="text-[11px] text-fg-muted">Expires {new Date(inv.expiresAt).toLocaleDateString()}</p>
                   </div>
                   <Button size="sm" variant="secondary" onClick={() => shareInvite(inv)}><Share className="h-4 w-4" /> Share</Button>
+                  <button
+                    onClick={() => navigator.clipboard?.writeText(inv.url).then(() => toast.success("Invite link copied"))}
+                    aria-label={`Copy invite link ${inv.label ?? ""}`}
+                    className="tap grid h-9 w-9 place-items-center rounded-full text-fg-muted"
+                  >
+                    <Copy className="h-4 w-4" />
+                  </button>
                   <button onClick={() => cancel(inv)} aria-label={`Cancel invite ${inv.label ?? ""}`} className="tap grid h-9 w-9 place-items-center rounded-full text-fg-muted"><Trash2 className="h-4 w-4" /></button>
                 </div>
               ))}

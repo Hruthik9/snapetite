@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO } from "date-fns";
-import { ChevronLeft, ChevronRight, Droplets, Lock, MessageSquare, Send, Target, UserMinus, Users, Utensils } from "lucide-react";
+import { ChevronLeft, ChevronRight, Droplets, Lock, MessageSquare, Scale, Send, Target, UserMinus, Users, Utensils } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/shell";
 import { GoalsEditor } from "@/components/app/goals-editor";
@@ -16,9 +16,10 @@ import { Sheet } from "@/components/ui/sheet";
 import { MacroInline } from "@/components/nutrition/visuals";
 import { api, ApiClientError, errorMessage } from "@/lib/client/api";
 import { UNIT_LABELS, type Unit } from "@/lib/nutrition/units";
+import { todayIn } from "@/lib/coaching";
 import { MEAL_LABELS, MEAL_TYPES, type DiaryEntry, type Goals } from "@/lib/types";
 import type { Nutrients } from "@/lib/nutrition/nutrients";
-import { cn, fmt } from "@/lib/utils";
+import { cn, fmt, KG_PER_LB } from "@/lib/utils";
 
 interface DayData {
   entries: (DiaryEntry & { imageUrl?: string | null })[];
@@ -30,11 +31,13 @@ interface DayData {
   activity: { caloriesBurnedKcal: number | null; steps: number | null };
 }
 interface WeekDay { date: string; entries: number; nutrients: Nutrients; goal: { kcal: number; protein: number } | null }
+interface ClientWeight { currentKg: number | null; targetKg: number | null; change7dKg: number | null; latestDate: string | null; unitSystem: "metric" | "imperial" }
 interface ClientView {
   client: { clientId: string; name: string; email: string; timezone: string; canEditGoals: boolean; since: string };
   date: string;
   day: DayData;
-  week: { days: WeekDay[]; summary: { daysLogged: number; avgCalories: number | null; avgProtein: number | null; calorieAdherencePct: number | null; proteinAdherencePct: number | null } };
+  week: { days: WeekDay[]; weights?: { date: string; weightKg: number }[]; summary: { daysLogged: number; avgCalories: number | null; avgProtein: number | null; calorieAdherencePct: number | null; proteinAdherencePct: number | null; weightChangeKg?: number | null } };
+  weight?: ClientWeight;
 }
 interface Note { id: string; kind: "note" | "goals"; body: string; createdAt: string; readAt: string | null }
 
@@ -103,12 +106,17 @@ export default function ClientPage() {
   const isNotFound = err?.status === 404;
   const isCoachOff = err?.status === 403 && err.code === "coach_required";
   const shown = v?.date ?? date ?? "";
+  const clientToday = v ? todayIn(v.client.timezone) : "";
   const go = (d: string) => router.replace(`/coach/${clientId}?date=${d}`);
   const name = v?.client.name ?? "Client";
   const headerTitle = isNotFound ? "Client not found" : isCoachOff ? "Coach mode is off" : name;
   const headerSubtitle = v && shown ? format(parseISO(shown), "EEEE, MMMM d") : " ";
   const g = v?.day.goals;
   const t = v?.day.totals;
+  const wInfo = v?.weight;
+  const imp = wInfo?.unitSystem === "imperial";
+  const wu = imp ? "lb" : "kg";
+  const wShow = (kg: number | null | undefined) => (kg === null || kg === undefined ? null : imp ? kg / KG_PER_LB : kg);
 
   async function remove() {
     try {
@@ -130,6 +138,7 @@ export default function ClientPage() {
         action={v && shown ? (
           <div className="flex items-center gap-1">
             <Button variant="ghost" size="icon" aria-label="Previous day" onClick={() => go(format(addDays(parseISO(shown), -1), "yyyy-MM-dd"))}><ChevronLeft className="h-5 w-5" /></Button>
+            <Button variant="ghost" size="sm" onClick={() => go(clientToday)} disabled={!clientToday || shown === clientToday}>Today</Button>
             <Button variant="ghost" size="icon" aria-label="Next day" onClick={() => go(format(addDays(parseISO(shown), 1), "yyyy-MM-dd"))}><ChevronRight className="h-5 w-5" /></Button>
           </div>
         ) : undefined}
@@ -216,6 +225,24 @@ export default function ClientPage() {
                   </section>
                 );
               })
+            )}
+
+            {(wInfo?.currentKg != null || wInfo?.targetKg != null) && (
+              <Card><CardContent className="flex items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-muted"><Scale className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-fg-muted">Weight</p>
+                  <p className="num text-sm font-semibold">
+                    {wInfo.currentKg != null ? `${fmt(wShow(wInfo.currentKg), 1)} ${wu}` : "Not weighed yet"}
+                    {wInfo.targetKg != null ? ` · Goal ${fmt(wShow(wInfo.targetKg), 1)} ${wu}` : ""}
+                  </p>
+                </div>
+                {wInfo.change7dKg != null && (
+                  <span className="num rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">
+                    {wInfo.change7dKg > 0 ? "+" : ""}{fmt(wShow(wInfo.change7dKg), 1)} {wu} (7d)
+                  </span>
+                )}
+              </CardContent></Card>
             )}
 
             <Card><CardContent className="space-y-3">

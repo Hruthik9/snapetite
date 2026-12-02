@@ -110,7 +110,16 @@ export function DiaryDay() {
               </div>
               <Card className="divide-y divide-border overflow-hidden">
                 {es.length === 0 ? (
-                  <Link href={`/search?meal=${m}&date=${date}`} className="block px-4 py-3.5 text-sm text-fg-subtle">Add food</Link>
+                  <div className="flex items-center justify-between gap-2">
+                    <Link href={`/search?meal=${m}&date=${date}`} className="flex-1 px-4 py-3.5 text-sm text-fg-subtle">Add food</Link>
+                    <button
+                      type="button"
+                      onClick={() => copy(m, m)}
+                      className="tap mr-3 inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-fg-muted"
+                    >
+                      <Copy className="h-3 w-3" /> Copy yesterday
+                    </button>
+                  </div>
                 ) : (
                   es.map((e) => (
                     <button key={e.id} onClick={() => setEdit(e)} className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-muted">

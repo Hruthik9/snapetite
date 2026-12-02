@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { daily, range } from "./services/analytics";
-import { isCoachAccount, requireCoach } from "./services/coaching";
+import { clientDay, isCoachAccount, requireCoach } from "./services/coaching";
 import { getEntries } from "./services/diary";
 
 /**
@@ -43,6 +43,16 @@ describe("coach reads are scoped to one user", () => {
     const { client, calls } = recorder();
     await getEntries(client, "2026-12-02", "2026-12-02");
     expect(calls[0].filters.find(([c]) => c === "user_id")).toBeUndefined();
+  });
+
+  it("clientDay() scopes every read (including weight & profile) to the one client", async () => {
+    const { client, calls } = recorder();
+    await clientDay(client, "client-1", "2026-12-02");
+    expect(calls.length).toBeGreaterThanOrEqual(8);
+    for (const c of calls) {
+      const scoped = c.filters.some(([col, val]) => (col === "user_id" || col === "id") && val === "client-1");
+      expect(scoped, `${c.table} was not scoped to client-1`).toBe(true);
+    }
   });
 });
 

@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight, Dumbbell, MessageSquareText, Leaf, Mail } from "lucide-react";
+import { Droplets, Flame, Minus, Plus, ScanLine, Sparkles, Lightbulb, Drumstick, Wheat, Droplet, CloudUpload, UtensilsCrossed, ArrowDownRight, Dumbbell, MessageSquareText, Leaf, Mail, Bell, X } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/misc";
 import { CalorieHero, FiberCard, MacroCard, WeekStrip } from "@/components/nutrition/visuals";
@@ -15,6 +15,7 @@ import { SwipeRow } from "@/components/food/swipe-row";
 import { WeeklyRecap } from "@/components/nutrition/weekly-recap";
 import { ActiveScanBanner } from "@/components/scan/active-scan-banner";
 import { totalsOf, useDaily, useDiary, useInbox, useInvalidateDiary, useProfile } from "@/lib/client/hooks";
+import { pushState } from "@/lib/client/push";
 import { logEntry, logWater } from "@/lib/client/sync";
 import { api, errorMessage } from "@/lib/client/api";
 import { cacheFoods } from "@/lib/client/offline-db";
@@ -83,6 +84,22 @@ export default function HomePage() {
   }, [streakQ.data]);
   const [hidden, setHidden] = useState<Set<string>>(() => new Set());
   const [busyMeal, setBusyMeal] = useState<string | null>(null);
+  const [showNudge, setShowNudge] = useState(false);
+  const [showSwipeHint, setShowSwipeHint] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const nudgeDismissed = typeof window !== "undefined" && localStorage.getItem("snapetite.nudge.reminders") === "1";
+    const swipeDismissed = typeof window !== "undefined" && localStorage.getItem("snapetite.hint.swipe") === "1";
+    if (!swipeDismissed) Promise.resolve().then(() => alive && setShowSwipeHint(true));
+    if (!nudgeDismissed) {
+      pushState().then((s) => {
+        if (alive && s.kind === "off") setShowNudge(true);
+      }).catch(() => {});
+    }
+    return () => { alive = false; };
+  }, []);
+
   const entries = [...diary.entries].filter((e) => !hidden.has(e.id)).sort((a, b) => b.loggedAt.localeCompare(a.loggedAt));
 
   function deleteWithUndo(e: DiaryEntry) {
@@ -148,9 +165,15 @@ export default function HomePage() {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-fg text-bg"><ScanLine className="h-5 w-5" /></span>
           <span className="text-[22px] font-bold tracking-tight">Snapetite</span>
         </div>
-        <div className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 shadow-card" aria-label={`${streak} day streak`}>
-          <Flame className={cn("h-4 w-4", streak > 0 ? "fill-carbs text-carbs" : "text-fg-subtle")} />
-          <span className="num text-sm font-bold">{streak}</span>
+        <div className="flex items-center gap-2">
+          <Link href="/inbox" aria-label="Inbox" className="tap relative grid h-9 w-9 place-items-center rounded-full bg-card shadow-card">
+            <Mail className="h-4 w-4" />
+            {(inbox.data?.unread ?? 0) > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent ring-2 ring-card" />}
+          </Link>
+          <div className="flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 shadow-card" aria-label={`${streak} day streak`}>
+            <Flame className={cn("h-4 w-4", streak > 0 ? "fill-carbs text-carbs" : "text-fg-subtle")} />
+            <span className="num text-sm font-bold">{streak}</span>
+          </div>
         </div>
       </header>
 
@@ -164,6 +187,27 @@ export default function HomePage() {
               <span className="block truncate text-sm font-semibold">{latestNote.body}</span>
             </span>
           </Link>
+        )}
+        {showNudge && (
+          <div className="flex items-center gap-3 rounded-[22px] border border-border/70 bg-card p-3.5 shadow-card">
+            <Link href="/reminders" className="flex min-w-0 flex-1 items-center gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-2xl bg-muted"><Bell className="h-4 w-4" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Turn on daily reminders</span>
+                <span className="block truncate text-xs text-fg-muted">Morning nutrition tips &amp; one-tap creatine / water alerts</span>
+              </span>
+            </Link>
+            <button
+              aria-label="Dismiss reminders tip"
+              onClick={() => {
+                localStorage.setItem("snapetite.nudge.reminders", "1");
+                setShowNudge(false);
+              }}
+              className="tap grid h-8 w-8 shrink-0 place-items-center rounded-full text-fg-subtle"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         )}
         <WeekStrip selected={date} onSelect={setDate} logged={logged} />
 
@@ -219,7 +263,21 @@ export default function HomePage() {
         </div>
 
         <section>
-          <h2 className="mb-3 mt-2 text-lg font-bold tracking-tight">Recently eaten</h2>
+          <div className="mb-3 mt-2 flex items-baseline justify-between gap-2">
+            <h2 className="text-lg font-bold tracking-tight">Recently eaten</h2>
+            {showSwipeHint && entries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.setItem("snapetite.hint.swipe", "1");
+                  setShowSwipeHint(false);
+                }}
+                className="text-[11px] text-fg-subtle"
+              >
+                Swipe left to delete · right to log again ×
+              </button>
+            )}
+          </div>
           {diary.isLoading ? (
             <Skeleton className="h-24 w-full rounded-[22px]" />
           ) : entries.length === 0 ? (

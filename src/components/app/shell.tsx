@@ -3,9 +3,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { BarChart3, BookOpen, Home, ScanLine, User, Apple, ChefHat, Settings, Scale, Target, CloudOff, Plus, Barcode, FileText, Search, Bookmark, Zap, Camera, Droplets, ChevronLeft, MessageSquareText, Dumbbell } from "lucide-react";
+import { BarChart3, BookOpen, Home, ScanLine, User, Apple, ChefHat, Settings, Scale, Target, CloudOff, Plus, Barcode, FileText, Search, Bookmark, Zap, Camera, Droplets, ChevronLeft, MessageSquareText, Dumbbell, Leaf, Bell, Inbox, Share2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useOnline, useQueue } from "@/lib/client/hooks";
+import { useOnline, useProfile, useQueue } from "@/lib/client/hooks";
+import { isPrimaryCoachEmail } from "@/lib/coaching";
 import { Sheet } from "@/components/ui/sheet";
 
 const TABS = [
@@ -17,8 +18,14 @@ const TABS = [
 const SECONDARY = [
   { href: "/foods", label: "My Foods", icon: Apple },
   { href: "/recipes", label: "Recipes", icon: ChefHat },
+  { href: "/fiber", label: "Fiber", icon: Leaf },
+  { href: "/exercise", label: "Exercise", icon: Dumbbell },
   { href: "/progress/weight", label: "Weight", icon: Scale },
   { href: "/goals", label: "Goals", icon: Target },
+  { href: "/reminders", label: "Reminders", icon: Bell },
+  { href: "/inbox", label: "Inbox", icon: Inbox },
+  { href: "/sharing", label: "Sharing", icon: Share2 },
+  { href: "/coach", label: "Coaching", icon: Users, coachOnly: true },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 export const ADD_ACTIONS = [
@@ -60,9 +67,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const online = useOnline();
   const queue = useQueue();
+  const profile = useProfile();
+  const isCoach = Boolean(profile.data?.isCoach || isPrimaryCoachEmail(profile.data?.email));
   const [addOpen, setAddOpen] = useState(false);
   const isScanner = path === "/scan" || path === "/describe" || path.startsWith("/meals/");
-  const showFab = ["/home", "/diary", "/progress", "/profile", "/foods", "/recipes"].includes(path);
+  const showFab = ["/home", "/diary", "/progress", "/profile", "/foods", "/recipes", "/fiber", "/exercise"].includes(path);
+  const secondary = SECONDARY.filter((n) => !n.coachOnly || isCoach);
   return (
     <div className="min-h-dvh lg:flex">
       {/* desktop sidebar */}
@@ -79,8 +89,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           ))}
           <div className="my-3 h-px bg-border" />
-          {SECONDARY.map((n) => (
-            <Link key={n.href} href={n.href} className={cn("flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition", path === n.href ? "bg-muted text-fg" : "text-fg-muted hover:bg-muted hover:text-fg")}>
+          {secondary.map((n) => (
+            <Link key={n.href} href={n.href} className={cn("flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition", isActive(path, n.href) ? "bg-muted text-fg" : "text-fg-muted hover:bg-muted hover:text-fg")}>
               <n.icon className="h-4 w-4" /> {n.label}
             </Link>
           ))}

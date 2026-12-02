@@ -6,6 +6,7 @@ import { env } from "../env";
 import { log } from "../log";
 import { adminClient, pushConfigured, sendPush, type PushPayload, type PushSub } from "../push";
 import { daily, goalsOn, range } from "./analytics";
+import { scoped } from "./diary";
 import { dayStatus, todayIn } from "@/lib/coaching";
 import { addDays, format, parseISO } from "date-fns";
 import { isPrimaryCoachEmail } from "@/lib/coaching";
@@ -121,8 +122,27 @@ export async function clientToday(admin: SupabaseClient, c: ClientRow) {
 /** Full view of a client's day plus a 7-day trend ending on that day. */
 export async function clientDay(admin: SupabaseClient, clientId: string, date: string) {
   const from = format(addDays(parseISO(date), -6), "yyyy-MM-dd");
-  const [day, week] = await Promise.all([daily(admin, date, clientId), range(admin, from, date, clientId)]);
-  return { day, week: { days: week.days, summary: week.summary } };
+  const [day, week, prof, latestW, prefs] = await Promise.all([
+    daily(admin, date, clientId),
+    range(admin, from, date, clientId),
+    admin.from("user_profiles").select("weight_kg, target_weight_kg").eq("id", clientId).maybeSingle(),
+    scoped(admin.from("weight_logs").select("log_date, weight_kg"), clientId).lte("log_date", date).order("log_date", { ascending: false }).limit(1).maybeSingle(),
+    scoped(admin.from("user_preferences").select("unit_system"), clientId).maybeSingle(),
+  ]);
+  const currentWeightKg = (latestW.data?.weight_kg as number | null) ?? (prof.data?.weight_kg as number | null) ?? null;
+  const targetWeightKg = (prof.data?.target_weight_kg as number | null) ?? null;
+  const unitSystem = (prefs.data?.unit_system as "metric" | "imperial" | null) ?? "metric";
+  return {
+    day,
+    week: { days: week.days, weights: week.weights, summary: week.summary },
+    weight: {
+      currentKg: currentWeightKg,
+      targetKg: targetWeightKg,
+      change7dKg: week.summary.weightChangeKg,
+      latestDate: (latestW.data?.log_date as string | null) ?? null,
+      unitSystem,
+    },
+  };
 }
 
 export async function currentGoals(admin: SupabaseClient, clientId: string, date: string) {
