@@ -29,7 +29,9 @@ export const GET = route<{ id: string }>(
           ? { kind: "product", productId: i.product_id as string }
           : i.source_code === "usda" && i.source_record_id
             ? { kind: "usda", fdcId: i.source_record_id as string }
-            : null;
+            : i.source_code === "other_db" && typeof i.source_record_id === "string" && i.source_record_id.startsWith("philfct:")
+              ? { kind: "philfct", id: i.source_record_id.slice("philfct:".length) }
+              : null;
         return {
           id: i.id, name: i.name, ref, quantity: i.quantity, unit: i.unit, grams: i.quantity_g,
           preparation: i.preparation, confidence: i.confidence, verification: i.verification,

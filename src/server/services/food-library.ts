@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { ApiError, dbError } from "../http";
 import { signedUrls } from "../images";
 import { offByBarcode } from "../lookup/openfoodfacts";
+import { philfctFood } from "../lookup/philfct";
 import { usdaFood } from "../lookup/usda";
 import { normalizeBarcode } from "@/lib/nutrition/barcode";
 import { per100, type FoodBasis } from "@/lib/nutrition/engine";
@@ -224,6 +225,7 @@ export async function fetchExternal(ref: FoodRef): Promise<FoodCandidate> {
   let c: FoodCandidate | null = null;
   if (ref.kind === "usda") c = await usdaFood(ref.fdcId);
   else if (ref.kind === "off") c = await offByBarcode(ref.code);
+  else if (ref.kind === "philfct") c = philfctFood(ref.id);
   if (!c) throw new ApiError(404, "not_found", "That food could not be found in the source database");
   return c;
 }
@@ -233,8 +235,8 @@ export async function fetchExternal(ref: FoodRef): Promise<FoodCandidate> {
  * so logs reference a concrete, versioned nutrition profile.
  */
 export async function importExternal(supabase: SupabaseClient, ref: FoodRef, saveToLibrary = false): Promise<string> {
-  const sourceCode = ref.kind === "usda" ? "usda" : "open_food_facts";
-  const recordId = ref.kind === "usda" ? ref.fdcId : ref.kind === "off" ? ref.code : "";
+  const sourceCode = ref.kind === "usda" ? "usda" : ref.kind === "philfct" ? "other_db" : "open_food_facts";
+  const recordId = ref.kind === "usda" ? ref.fdcId : ref.kind === "off" ? ref.code : ref.kind === "philfct" ? `philfct:${ref.id}` : "";
   const { data: existing } = await supabase
     .from("product_nutrition")
     .select("product_id")

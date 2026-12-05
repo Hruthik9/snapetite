@@ -21,6 +21,7 @@ export const foodRefSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("product"), productId: uuid }),
   z.object({ kind: z.literal("usda"), fdcId: z.string().regex(/^\d{1,10}$/) }),
   z.object({ kind: z.literal("off"), code: z.string().regex(/^\d{6,14}$/) }),
+  z.object({ kind: z.literal("philfct"), id: z.string().regex(/^[A-Za-z]\d{3}$/) }),
   z.object({ kind: z.literal("recipe"), recipeId: uuid }),
   z.object({ kind: z.literal("meal"), mealId: uuid }),
 ]);

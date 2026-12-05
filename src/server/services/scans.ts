@@ -18,6 +18,7 @@ import { ApiError, dbError } from "../http";
 import { log } from "../log";
 import { ocrImage } from "../ocr/vision";
 import { offSearch } from "../lookup/openfoodfacts";
+import { philfctFood, philfctSearch } from "../lookup/philfct";
 import { usdaFood, usdaSearch } from "../lookup/usda";
 import { findByFingerprint } from "./food-library";
 import { lookupBarcode, rankCandidates } from "./nutrition-lookup";
@@ -34,7 +35,7 @@ import { isCount, isMass, isVolume, parseUnit, type Unit } from "@/lib/nutrition
 import { productFingerprint } from "@/lib/nutrition/fingerprint";
 import { withTypicalDensity } from "@/lib/nutrition/density";
 import { normalizeBarcode } from "@/lib/nutrition/barcode";
-import type { FoodCandidate, FoodRef, Verification } from "@/lib/types";
+import { refFromFoodCandidate, type FoodCandidate, type FoodRef, type Verification } from "@/lib/types";
 import type { z } from "zod";
 import type { itemRefInput } from "@/lib/validation";
 
@@ -291,6 +292,11 @@ async function basisForRef(supabase: SupabaseClient, ref: FoodRef): Promise<{ ba
     if (!c) throw new ApiError(404, "not_found", "USDA food not found");
     return { basis: withTypicalDensity(c.basis, c.name), name: c.name, sourceCode: "usda", recordId: ref.fdcId, verification: "database" };
   }
+  if (ref.kind === "philfct") {
+    const c = philfctFood(ref.id);
+    if (!c) throw new ApiError(404, "not_found", "PhilFCT food not found");
+    return { basis: withTypicalDensity(c.basis, c.name), name: c.name, sourceCode: "other_db", recordId: c.sourceRecordId!, verification: "database" };
+  }
   const r = await resolveRef(supabase, ref);
   return { basis: r.basis, name: r.displayName, sourceCode: r.sourceCode, recordId: r.productId ?? r.recipeId, verification: r.verification };
 }
@@ -342,21 +348,35 @@ export async function resolveItems(supabase: SupabaseClient, items: ItemInput[],
   );
 }
 
-/** Best generic USDA match for a composition query; prefers Foundation/SR Legacy/FNDDS. */
+/** Best generic match for a composition query: USDA Foundation/SR Legacy/FNDDS, with PhilFCT & Filipino translation fallbacks. */
 export async function matchGeneric(query: string): Promise<FoodCandidate | null> {
+  let usdaFailed = false;
   try {
     const res = await usdaSearch(query, { dataTypes: ["Foundation", "SR Legacy", "Survey (FNDDS)"], pageSize: 5 });
     const best = res.find((c) => hasCore(c.basis.nutrients)) ?? null;
     if (best) return best;
-    // a Filipino ingredient word the model left untranslated ("kangkong") → its English name
-    const english = translateFilipino(query);
-    if (!english || english.toLowerCase() === query.toLowerCase()) return null;
-    const alt = await usdaSearch(english, { dataTypes: ["Foundation", "SR Legacy", "Survey (FNDDS)"], pageSize: 5 });
-    return alt.find((c) => hasCore(c.basis.nutrients)) ?? null;
   } catch (e) {
+    usdaFailed = true;
     log("warn", "match_generic_failed", { query, err: e instanceof Error ? e.message : e });
-    return null;
   }
+
+  // Local DOST-FNRI PhilFCT match (zero network latency; covers Filipino dishes & local foods cleanly)
+  const localBest = philfctSearch(query, 3).find((c) => hasCore(c.basis.nutrients)) ?? null;
+  if (localBest) return localBest;
+
+  // Filipino ingredient word the model left untranslated ("kangkong") → its English name
+  const english = translateFilipino(query);
+  if (!english || english.toLowerCase() === query.toLowerCase()) return null;
+  if (!usdaFailed) {
+    try {
+      const alt = await usdaSearch(english, { dataTypes: ["Foundation", "SR Legacy", "Survey (FNDDS)"], pageSize: 5 });
+      const bestAlt = alt.find((c) => hasCore(c.basis.nutrients)) ?? null;
+      if (bestAlt) return bestAlt;
+    } catch (e) {
+      log("warn", "match_generic_failed", { query: english, err: e instanceof Error ? e.message : e });
+    }
+  }
+  return philfctSearch(english, 3).find((c) => hasCore(c.basis.nutrients)) ?? null;
 }
 
 // ------------------------------------------------------------------ meals
@@ -395,7 +415,7 @@ async function resolveWithMyFoods(supabase: SupabaseClient, inputs: ItemInput[],
   const generic = await Promise.all(needGeneric.map((need, i) => (need ? early[i] ?? lookup(i) : Promise.resolve(null))));
   // re-resolve items that had no own-food match (→ USDA) or whose own food couldn't express the amount
   const retry: (ItemInput | null)[] = inputs.map((it, i) =>
-    needGeneric[i] && (generic[i] || picks[i]) ? { ...it, ref: generic[i] ? { kind: "usda", fdcId: generic[i]!.sourceRecordId! } : null } : null,
+    needGeneric[i] && (generic[i] || picks[i]) ? { ...it, ref: generic[i] ? refFromFoodCandidate(generic[i]!) : null } : null,
   );
   const todo = retry.filter((x): x is ItemInput => x !== null);
   const second = todo.length ? await resolveItems(supabase, todo, estimated) : [];

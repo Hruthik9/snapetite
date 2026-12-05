@@ -111,7 +111,7 @@ export function SourceBadge({ source, verification }: { source: SourceCode | nul
     return <Badge tone="warn"><Sparkles className="h-3 w-3" /> Estimate</Badge>;
   if (verification === "user_entered" || source === "user_entered")
     return <Badge><PencilLine className="h-3 w-3" /> Your entry</Badge>;
-  return <Badge tone="info"><Database className="h-3 w-3" /> {source === "usda" ? "USDA" : source === "open_food_facts" ? "Open Food Facts" : SOURCE_LABELS[source]}</Badge>;
+  return <Badge tone="info"><Database className="h-3 w-3" /> {source === "usda" ? "USDA" : source === "open_food_facts" ? "Open Food Facts" : source === "other_db" ? "PhilFCT" : SOURCE_LABELS[source]}</Badge>;
 }
 
 export function NutrientTable({ n, keys = LABEL_KEYS, showUnknown = true }: { n: Nutrients; keys?: (keyof Nutrients)[]; showUnknown?: boolean }) {

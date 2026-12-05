@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { log } from "../log";
 import { offByBarcode, offSearch } from "../lookup/openfoodfacts";
+import { philfctSearch } from "../lookup/philfct";
 import { translateFilipino } from "@/lib/nutrition/filipino";
 import { REGIONS } from "@/lib/nutrition/region";
 import { userRegion } from "./region";
@@ -161,6 +162,7 @@ export async function searchFoods(
   const offP = wantExternal && !opts.generic ? settle("open_food_facts", offSearch(query, 10)) : Promise.resolve([]);
 
   const [personalR, recipesR, mealsR, usdaMain, offMain, defaults, translated, local] = await Promise.all([personalP, recipesP, mealsP, usdaP, offP, listDefaults(supabase), englishP, localP]);
+  const philfctHits = wantExternal ? philfctSearch(query, 8) : [];
   const usda = usdaMain === null ? null : mergeUnique(translated ?? [], usdaMain);
   const off = offMain === null && local === null ? null : mergeUnique(local ?? [], offMain ?? []);
   if (personalR.error) dbError(personalR.error);
@@ -224,11 +226,17 @@ export async function searchFoods(
   // hide external records the user already imported
   const importedIds = new Set<string>();
   if (wantExternal) {
-    const { data } = await supabase.from("product_nutrition").select("source_code, source_record_id").in("source_code", ["usda", "open_food_facts"]).limit(500);
-    for (const d of data ?? []) importedIds.add(`${d.source_code === "usda" ? "usda" : "off"}:${d.source_record_id}`);
+    const { data } = await supabase.from("product_nutrition").select("source_code, source_record_id").in("source_code", ["usda", "open_food_facts", "other_db"]).limit(500);
+    for (const d of data ?? []) {
+      const id = d.source_record_id as string;
+      importedIds.add(d.source_code === "usda" ? `usda:${id}` : d.source_code === "open_food_facts" ? `off:${id}` : id);
+    }
   }
-  // translated USDA matches first, then products sold in the user's country, then everything else
-  const external = mergeUnique(translated ?? [], local ?? [], usda ?? [], off ?? []).filter((c) => !importedIds.has(c.key)).map((c) => ({ ...c, basis: withTypicalDensity(c.basis, c.name) }));
+  // In the Philippines, local OFF + DOST-FNRI PhilFCT rank right alongside translated matches; elsewhere translated USDA leads
+  const merged = region === "PH"
+    ? mergeUnique(local ?? [], philfctHits, translated ?? [], usda ?? [], off ?? [])
+    : mergeUnique(translated ?? [], local ?? [], philfctHits, usda ?? [], off ?? []);
+  const external = merged.filter((c) => !importedIds.has(c.key)).map((c) => ({ ...c, basis: withTypicalDensity(c.basis, c.name) }));
 
   return {
     personal,

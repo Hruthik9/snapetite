@@ -11,7 +11,7 @@ import { emptyNutrients, type Nutrients } from "@/lib/nutrition/nutrients";
 import { sumNutrients } from "@/lib/nutrition/engine";
 import { UNIT_LABELS, type Unit } from "@/lib/nutrition/units";
 import { cn, fmt, uuid } from "@/lib/utils";
-import type { FoodCandidate, FoodRef, SourceCode, Verification } from "@/lib/types";
+import { refFromFoodCandidate, type FoodCandidate, type FoodRef, type SourceCode, type Verification } from "@/lib/types";
 
 export interface EditableItem {
   key: string;
@@ -69,9 +69,7 @@ function QtyInput({ value, onCommit }: { value: number; onCommit: (n: number) =>
 const BASE_UNITS: Unit[] = ["g", "oz", "ml", "cup", "tbsp", "tsp", "piece", "slice", "serving", "kg", "lb"];
 
 export function refFromCandidate(c: FoodCandidate): FoodRef {
-  if (c.origin === "personal" && c.productId) return { kind: "product", productId: c.productId };
-  if (c.sourceCode === "usda") return { kind: "usda", fdcId: c.sourceRecordId! };
-  return { kind: "off", code: c.sourceRecordId! };
+  return refFromFoodCandidate(c);
 }
 
 const QUICK_ADDS = [

@@ -26,7 +26,7 @@ export const SOURCE_LABELS: Record<SourceCode, string> = {
   manufacturer_label: "Manufacturer label",
   usda: "USDA FoodData Central",
   open_food_facts: "Open Food Facts",
-  other_db: "Licensed database",
+  other_db: "DOST-FNRI PhilFCT",
   user_entered: "Entered by you",
   ai_estimate: "AI estimate",
 };
@@ -99,8 +99,19 @@ export type FoodRef =
   | { kind: "product"; productId: string }
   | { kind: "usda"; fdcId: string }
   | { kind: "off"; code: string }
+  | { kind: "philfct"; id: string }
   | { kind: "recipe"; recipeId: string }
   | { kind: "meal"; mealId: string };
+
+/** Build a FoodRef from a search/scan FoodCandidate without duplicating source mapping. */
+export function refFromFoodCandidate(c: FoodCandidate): FoodRef {
+  if (c.origin === "personal" && c.productId) return { kind: "product", productId: c.productId };
+  if (c.sourceCode === "usda") return { kind: "usda", fdcId: c.sourceRecordId! };
+  if (c.sourceCode === "other_db" && c.sourceRecordId?.startsWith("philfct:")) {
+    return { kind: "philfct", id: c.sourceRecordId.slice("philfct:".length) };
+  }
+  return { kind: "off", code: c.sourceRecordId! };
+}
 
 export interface DiaryEntry {
   id: string;

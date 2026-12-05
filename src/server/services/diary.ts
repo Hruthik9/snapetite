@@ -27,7 +27,7 @@ interface Resolved {
 
 /** Load the authoritative basis for a reference from the database (RLS-scoped). */
 export async function resolveRef(supabase: SupabaseClient, ref: FoodRef): Promise<Resolved> {
-  if (ref.kind === "usda" || ref.kind === "off") {
+  if (ref.kind === "usda" || ref.kind === "off" || ref.kind === "philfct") {
     const productId = await importExternal(supabase, ref, false);
     return resolveRef(supabase, { kind: "product", productId });
   }

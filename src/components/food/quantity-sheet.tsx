@@ -14,7 +14,7 @@ import { logEntry } from "@/lib/client/sync";
 import { errorMessage } from "@/lib/client/api";
 import { useInvalidateDiary, useProfile } from "@/lib/client/hooks";
 import { cn, fmt, today } from "@/lib/utils";
-import { MEAL_LABELS, MEAL_TYPES, type BasisDTO, type FoodCandidate, type FoodRef, type MealType, type SourceCode, type Verification } from "@/lib/types";
+import { MEAL_LABELS, MEAL_TYPES, refFromFoodCandidate, type BasisDTO, type FoodCandidate, type FoodRef, type MealType, type SourceCode, type Verification } from "@/lib/types";
 
 export function mealForNow(d = new Date()): MealType {
   const h = d.getHours() + d.getMinutes() / 60;
@@ -35,12 +35,7 @@ export interface Loggable {
 }
 
 export function loggableFromCandidate(c: FoodCandidate): Loggable {
-  const ref: FoodRef =
-    c.origin === "personal" && c.productId
-      ? { kind: "product", productId: c.productId }
-      : c.sourceCode === "usda"
-        ? { kind: "usda", fdcId: c.sourceRecordId! }
-        : { kind: "off", code: c.sourceRecordId! };
+  const ref = refFromFoodCandidate(c);
   return { name: c.name, brand: c.brand, basis: withTypicalDensity(c.basis, c.name), ref, sourceCode: c.sourceCode, verification: c.verification, candidate: c };
 }
 
