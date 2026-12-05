@@ -2,6 +2,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { log } from "../log";
 import { offByBarcode, offSearch } from "../lookup/openfoodfacts";
+import { translateFilipino } from "@/lib/nutrition/filipino";
+import { REGIONS } from "@/lib/nutrition/region";
+import { userRegion } from "./region";
 import { usdaByBarcode, usdaSearch, type UsdaDataType } from "../lookup/usda";
 import { signedUrls } from "../images";
 import { basisFromNutritionRow, findByBarcode, getProduct } from "./food-library";
@@ -106,6 +109,20 @@ export async function lookupBarcode(supabase: SupabaseClient, raw: string, forma
   };
 }
 
+/** Concatenate candidate lists, keeping the first occurrence of each key. */
+export function mergeUnique(...lists: FoodCandidate[][]): FoodCandidate[] {
+  const seen = new Set<string>();
+  const out: FoodCandidate[] = [];
+  for (const l of lists) {
+    for (const c of l) {
+      if (seen.has(c.key)) continue;
+      seen.add(c.key);
+      out.push(c);
+    }
+  }
+  return out;
+}
+
 export interface SearchResult {
   personal: FoodCandidate[];
   recipes: { id: string; name: string; servings: number; energyKcalPerServing: number | null; proteinG: number | null }[];
@@ -133,9 +150,19 @@ export async function searchFoods(
   const dataTypes: UsdaDataType[] = opts.generic ? ["Foundation", "SR Legacy", "Survey (FNDDS)"] : ["Foundation", "SR Legacy", "Survey (FNDDS)", "Branded"];
   const failed: string[] = [];
   const usdaP = wantExternal ? settle("usda", usdaSearch(query, { pageSize: 15, dataTypes })) : Promise.resolve([]);
+  // Filipino food words ("kangkong", "bangus") → also search the English name so USDA records show up
+  const english = wantExternal ? translateFilipino(query) : null;
+  const englishP = english && english.toLowerCase() !== query.toLowerCase()
+    ? settle("usda", usdaSearch(english, { pageSize: 6, dataTypes: ["Foundation", "SR Legacy", "Survey (FNDDS)"] }))
+    : Promise.resolve([]);
+  // users in the Philippines (etc.) see products sold there first
+  const region = wantExternal && !opts.generic ? await userRegion(supabase) : null;
+  const localP = region ? settle("open_food_facts", offSearch(query, 10, REGIONS[region].offCountry)) : Promise.resolve([]);
   const offP = wantExternal && !opts.generic ? settle("open_food_facts", offSearch(query, 10)) : Promise.resolve([]);
 
-  const [personalR, recipesR, mealsR, usda, off, defaults] = await Promise.all([personalP, recipesP, mealsP, usdaP, offP, listDefaults(supabase)]);
+  const [personalR, recipesR, mealsR, usdaMain, offMain, defaults, translated, local] = await Promise.all([personalP, recipesP, mealsP, usdaP, offP, listDefaults(supabase), englishP, localP]);
+  const usda = usdaMain === null ? null : mergeUnique(translated ?? [], usdaMain);
+  const off = offMain === null && local === null ? null : mergeUnique(local ?? [], offMain ?? []);
   if (personalR.error) dbError(personalR.error);
   if (usda === null) failed.push("usda");
   if (off === null) failed.push("open_food_facts");
@@ -200,7 +227,8 @@ export async function searchFoods(
     const { data } = await supabase.from("product_nutrition").select("source_code, source_record_id").in("source_code", ["usda", "open_food_facts"]).limit(500);
     for (const d of data ?? []) importedIds.add(`${d.source_code === "usda" ? "usda" : "off"}:${d.source_record_id}`);
   }
-  const external = [...(usda ?? []), ...(off ?? [])].filter((c) => !importedIds.has(c.key)).map((c) => ({ ...c, basis: withTypicalDensity(c.basis, c.name) }));
+  // translated USDA matches first, then products sold in the user's country, then everything else
+  const external = mergeUnique(translated ?? [], local ?? [], usda ?? [], off ?? []).filter((c) => !importedIds.has(c.key)).map((c) => ({ ...c, basis: withTypicalDensity(c.basis, c.name) }));
 
   return {
     personal,

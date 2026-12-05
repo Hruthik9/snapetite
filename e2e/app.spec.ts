@@ -850,3 +850,16 @@ test("reminders: turn on the daily motivation push", async ({ page }) => {
   await expect(page.getByRole("region", { name: "Your reminders" }).getByText("Quotes, craving tips, workouts & food facts")).toBeVisible();
   await expect(page.getByRole("region", { name: "Daily motivation" })).toHaveCount(0);
 });
+
+test("searching a Filipino dish offers an AI breakdown with the text prefilled", async ({ page }) => {
+  await stubApi(page);
+  await page.route("**/api/foods/search**", (r) => r.fulfill({ contentType: "application/json", body: JSON.stringify({ personal: [], recipes: [], meals: [], external: [], failedSources: [] }) }));
+  await login(page);
+  await page.goto("/search");
+  await page.getByLabel("Search foods").fill("chicken adobo");
+  const link = page.getByRole("link", { name: /Describe “chicken adobo” with AI/ });
+  await expect(link).toContainText("splits it into ingredients");
+  await link.click();
+  await page.waitForURL("**/describe?text=chicken%20adobo");
+  await expect(page.getByRole("textbox")).toHaveValue("chicken adobo");
+});

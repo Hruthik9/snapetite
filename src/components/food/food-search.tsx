@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
-import { ChefHat, Search, Star, Loader2, ScanLine, Plus, Zap, Utensils, Pin } from "lucide-react";
+import { ChefHat, Search, Star, Loader2, ScanLine, Plus, Zap, Utensils, Pin, MessageSquareText } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge, EmptyState, Alert } from "@/components/ui/misc";
 import { MacroInline, SourceBadge } from "@/components/nutrition/visuals";
@@ -12,6 +12,7 @@ import { cacheFoods, cachedFoods } from "@/lib/client/offline-db";
 import { useOnline } from "@/lib/client/hooks";
 import { fmt, cn } from "@/lib/utils";
 import type { FoodCandidate } from "@/lib/types";
+import { isFilipinoDish } from "@/lib/nutrition/filipino";
 
 interface SearchResponse {
   personal: FoodCandidate[];
@@ -109,6 +110,21 @@ export function FoodSearch({
 
   const personal = online ? res.data?.personal ?? [] : offlineFiltered;
   const external = online ? res.data?.external ?? [] : [];
+  // dishes (adobo, sinigang, "chicken curry with rice") aren't single database foods — let AI split them
+  const canDescribe = showActions && online && dq.length >= 3;
+  const dish = canDescribe && isFilipinoDish(dq);
+  const describe = (prominent: boolean) => (
+    <Link
+      href={`/describe?text=${encodeURIComponent(dq)}`}
+      className={cn("flex items-center gap-3 rounded-2xl px-3 py-3 text-left", prominent ? "border border-border bg-card shadow-card" : "bg-muted/60")}
+    >
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-fg text-bg"><MessageSquareText className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-semibold">Describe &ldquo;{dq}&rdquo; with AI</span>
+        <span className="block text-xs text-fg-muted">{prominent ? "A dish: AI splits it into ingredients and looks each one up" : "Not here? AI can break it into ingredients"}</span>
+      </span>
+    </Link>
+  );
 
   return (
     <div className="space-y-4">
@@ -141,6 +157,7 @@ export function FoodSearch({
         <Alert tone="warn">{res.data.failedSources.map((s) => (s === "usda" ? "USDA" : "Open Food Facts")).join(" and ")} didn&apos;t respond. Results may be incomplete.</Alert>
       ) : null}
       {res.isError && <Alert tone="danger">Search failed. Check your connection and try again.</Alert>}
+      {dish && describe(true)}
 
       {personal.length > 0 && (
         <section>
@@ -190,6 +207,7 @@ export function FoodSearch({
         <EmptyState icon={<Search className="h-5 w-5" />} title="No matches" body="Try a simpler term, scan the barcode, or create the food from its label." />
       )}
       {res.isLoading && online && <div className={cn("h-24 animate-pulse rounded-2xl bg-muted")} />}
+      {canDescribe && !dish && !res.isLoading && describe(false)}
     </div>
   );
 }

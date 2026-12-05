@@ -23,7 +23,10 @@ import { findByFingerprint } from "./food-library";
 import { lookupBarcode, rankCandidates } from "./nutrition-lookup";
 import { resolveRef } from "./diary";
 import { myFoodMatcher } from "./food-defaults";
-import { LABEL_SYSTEM, MEAL_REFINE_SYSTEM, MEAL_SYSTEM, MEAL_TEXT_SYSTEM, PRODUCT_SYSTEM, RECIPE_SYSTEM } from "./prompts";
+import { LABEL_SYSTEM, MEAL_REFINE_SYSTEM, MEAL_SYSTEM, MEAL_TEXT_SYSTEM, PRODUCT_SYSTEM, RECIPE_SYSTEM, withRegion, withLabelRegion } from "./prompts";
+import { userRegion } from "./region";
+import { translateFilipino } from "@/lib/nutrition/filipino";
+import type { FoodRegion } from "@/lib/nutrition/region";
 import type { PreparedImage } from "../images";
 import { checkEnergy, computeForQuantity, computeRecipe, scaleNutrients, sumNutrients, UnitConversionError, type FoodBasis } from "@/lib/nutrition/engine";
 import { emptyNutrients, hasCore, normalizeNutrients, NUTRIENT_KEYS, type Nutrients } from "@/lib/nutrition/nutrients";
@@ -232,14 +235,14 @@ export function labelToDraft(ex: LabelExtraction): Omit<LabelDraft, "extraction"
   };
 }
 
-export async function extractLabel(img: PreparedImage) {
+export async function extractLabel(img: PreparedImage, region: FoodRegion | null = null) {
   const ocr = await ocrImage(img.model);
   const ai = getAIProvider();
   const prompt = ocr
     ? `Extract the nutrition facts. OCR text from the same image (may contain errors; the image is authoritative):\n---\n${ocr.text}\n---`
     : "Extract the nutrition facts from this label.";
   const res = await ai.generateStructured({
-    system: LABEL_SYSTEM,
+    system: withLabelRegion(LABEL_SYSTEM, region),
     prompt,
     images: [b64(img)],
     schema: LabelExtractionSchema,
@@ -344,7 +347,12 @@ export async function matchGeneric(query: string): Promise<FoodCandidate | null>
   try {
     const res = await usdaSearch(query, { dataTypes: ["Foundation", "SR Legacy", "Survey (FNDDS)"], pageSize: 5 });
     const best = res.find((c) => hasCore(c.basis.nutrients)) ?? null;
-    return best;
+    if (best) return best;
+    // a Filipino ingredient word the model left untranslated ("kangkong") → its English name
+    const english = translateFilipino(query);
+    if (!english || english.toLowerCase() === query.toLowerCase()) return null;
+    const alt = await usdaSearch(english, { dataTypes: ["Foundation", "SR Legacy", "Survey (FNDDS)"], pageSize: 5 });
+    return alt.find((c) => hasCore(c.basis.nutrients)) ?? null;
   } catch (e) {
     log("warn", "match_generic_failed", { query, err: e instanceof Error ? e.message : e });
     return null;
@@ -356,7 +364,7 @@ export async function matchGeneric(query: string): Promise<FoodCandidate | null>
 export async function analyzeMeal(supabase: SupabaseClient, img: PreparedImage, imageId: string, scanId: string, hint?: string | null) {
   const ai = getAIProvider();
   const res = await ai.generateStructured({
-    system: MEAL_SYSTEM,
+    system: withRegion(MEAL_SYSTEM, await userRegion(supabase)),
     prompt: hint ? `Analyze this meal. User note: ${hint.slice(0, 300)}` : "Analyze this meal.",
     images: [b64(img)],
     schema: MealRecognitionSchema,
@@ -445,7 +453,7 @@ async function recordAiSamples(supabase: SupabaseClient, mealId: string, meal: M
 export async function analyzeMealText(supabase: SupabaseClient, description: string, scanId: string) {
   const ai = getAIProvider();
   const res = await ai.generateStructured({
-    system: MEAL_TEXT_SYSTEM,
+    system: withRegion(MEAL_TEXT_SYSTEM, await userRegion(supabase)),
     prompt: `Meal description: ${description.slice(0, 1000)}`,
     schema: MealRecognitionSchema,
     schemaName: "meal_recognition",
@@ -470,7 +478,7 @@ export async function refineMeal(
   const ai = getAIProvider();
   const listing = current.map((i) => `- ${i.name}: ${i.quantity} ${i.unit}${i.preparation ? ` (${i.preparation})` : ""}`).join("\n");
   const res = await ai.generateStructured({
-    system: MEAL_REFINE_SYSTEM,
+    system: withRegion(MEAL_REFINE_SYSTEM, await userRegion(supabase)),
     prompt: `Meal: ${mealName}\nCurrent items:\n${listing}\n\nUser correction: ${correction.slice(0, 500)}`,
     schema: MealRecognitionSchema,
     schemaName: "meal_recognition",
@@ -536,10 +544,10 @@ export async function persistMeal(
 
 // ------------------------------------------------------------------ recipes
 
-export async function extractRecipe(input: { images?: PreparedImage[]; text?: string | null }): Promise<{ data: RecipeExtraction; provider: string; model: string; latencyMs: number }> {
+export async function extractRecipe(input: { images?: PreparedImage[]; text?: string | null; region?: FoodRegion | null }): Promise<{ data: RecipeExtraction; provider: string; model: string; latencyMs: number }> {
   const ai = getAIProvider();
   const res = await ai.generateStructured({
-    system: RECIPE_SYSTEM,
+    system: withRegion(RECIPE_SYSTEM, input.region ?? null),
     prompt: input.text ? `Extract the recipe from this content:\n---\n${input.text.slice(0, 15000)}\n---` : "Extract the recipe from the image(s).",
     images: input.images?.map(b64),
     schema: RecipeExtractionSchema,

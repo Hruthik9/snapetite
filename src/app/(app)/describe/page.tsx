@@ -21,7 +21,7 @@ const EXAMPLES = [
 function Describe() {
   const router = useRouter();
   const sp = useSearchParams();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => sp.get("text")?.slice(0, 500) ?? "");
   const [busy, setBusy] = useState(false);
   const before = useRef("");
   const dict = useDictation((t) => setText((before.current ? before.current + " " : "") + t));

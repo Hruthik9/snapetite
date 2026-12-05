@@ -1,4 +1,14 @@
 import "server-only";
+import { REGION_LABEL_PROMPT, REGION_PROMPT, type FoodRegion } from "@/lib/nutrition/region";
+
+/** Append regional cuisine guidance (e.g. Filipino dishes and portions) for users in that region. */
+export function withRegion(system: string, region: FoodRegion | null): string {
+  return region ? `${system}\n\n${REGION_PROMPT[region]}` : system;
+}
+
+export function withLabelRegion(system: string, region: FoodRegion | null): string {
+  return region ? `${system}\n\n${REGION_LABEL_PROMPT[region]}` : system;
+}
 
 export const LABEL_SYSTEM = `You transcribe nutrition facts panels from photos for a nutrition tracking app.
 Rules:

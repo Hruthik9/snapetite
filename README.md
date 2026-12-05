@@ -54,6 +54,8 @@ Landing · Sign up · Login · Reset password · Onboarding · Home dashboard (r
 
 **Coaching:** invite clients with a link; once they accept you see their logs, set their targets and send notes (push + inbox). Daily motivation push with rotating tips. See [docs/COACHING.md](docs/COACHING.md).
 
+**Philippine foods:** for users in the Philippines (from their phone's time zone), search shows products sold there first, Filipino ingredient words map to USDA records, and AI scans know Filipino dishes and portions. Dishes like adobo or sinigang get a one-tap "Describe with AI" breakdown.
+
 ---
 
 ## Setup

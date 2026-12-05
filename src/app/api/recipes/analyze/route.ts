@@ -4,6 +4,7 @@ import { readForm } from "@/server/form";
 import { prepareImage, storeImage, type PreparedImage } from "@/server/images";
 import { startJob } from "@/server/jobs";
 import { draftRecipe, extractRecipe, fetchRecipePage } from "@/server/services/scans";
+import { userRegion } from "@/server/services/region";
 import { getAIProvider } from "@/server/ai";
 
 export const maxDuration = 60;
@@ -27,6 +28,7 @@ export const POST = route(
       images.push(img);
       if (!imageId) imageId = (await storeImage(supabase, user.id, img, "recipe")).id;
     }
+    const region = await userRegion(supabase);
     const job = await startJob(supabase, "recipe", { imageId }, async () => {
       let content = typed;
       let pageTitle: string | null = null;
@@ -35,7 +37,7 @@ export const POST = route(
         content = [page.text, typed].filter(Boolean).join("\n\n");
         pageTitle = page.title;
       }
-      const ex = await extractRecipe({ images, text: content });
+      const ex = await extractRecipe({ images, text: content, region });
       if (!ex.data.is_recipe || ex.data.ingredients.length === 0) {
         return { result: { notRecipe: true }, meta: ex };
       }

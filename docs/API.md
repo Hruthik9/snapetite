@@ -123,3 +123,9 @@ Search candidates carry `defaultFor[]`; meal/recipe items carry `myFood: "defaul
 
 See [COACHING.md](COACHING.md) for the coach/client endpoints (`/api/coach/*`, `/api/invites/:code`, `/api/sharing`, `/api/inbox`).
 `POST /api/reminders` accepts `kind: "daily_tip"`; reminders now return `kind`.
+
+## Added in v1.9 (Philippine foods)
+
+- `GET /api/foods/search` — for users whose saved time zone is `Asia/Manila`, Open Food Facts results sold in the Philippines come first.
+  Filipino ingredient words (kangkong, bangus, ampalaya, malunggay…) also search USDA by their English name (`src/lib/nutrition/filipino.ts`).
+- Meal photo/describe/fix, recipe and label AI prompts get Philippine context (dish names, portions, Filipino label words) for those users (`src/lib/nutrition/region.ts`).

@@ -133,8 +133,14 @@ export async function offByBarcode(code: string): Promise<FoodCandidate | null> 
   return c;
 }
 
-export async function offSearch(query: string, pageSize = 10): Promise<FoodCandidate[]> {
-  const url = `${env().OFF_BASE_URL}/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=${pageSize}&fields=${FIELDS}`;
+/** `country` (an OFF country tag such as "philippines") limits results to products sold there. */
+export function offSearchUrl(query: string, pageSize = 10, country?: string | null): string {
+  const filter = country ? `&tagtype_0=countries&tag_contains_0=contains&tag_0=${encodeURIComponent(country)}` : "";
+  return `${env().OFF_BASE_URL}/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=${pageSize}${filter}&fields=${FIELDS}`;
+}
+
+export async function offSearch(query: string, pageSize = 10, country?: string | null): Promise<FoodCandidate[]> {
+  const url = offSearchUrl(query, pageSize, country);
   const data = await fetchJson<{ products?: OffProduct[] }>("open_food_facts", url, { headers: headers(), timeoutMs: 6000 });
   return (data?.products ?? []).map(offToCandidate).filter((c): c is FoodCandidate => c !== null && c.completeness > 0);
 }
